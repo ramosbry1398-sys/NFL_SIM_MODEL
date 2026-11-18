@@ -281,3 +281,66 @@ class EmpiricalEventSampler:
             f"empirical {event} pool below min_sample={self.min_sample}; "
             f"team={team}; tier_counts={counts}"
         )
+
+
+def audit_event_support(raw_pbp: pd.DataFrame, target_games: pd.DataFrame,
+                       recent_weeks: int = 8, min_sample: int = 30,
+                       events: tuple[str, ...] | None = None) -> pd.DataFrame:
+    """Audit empirical event backoff support for both teams at target-game cutoffs.
+
+    target_games must contain game_id, season, week, game_date, home_team,
+    and away_team. One sampler is reused for games sharing a cutoff, avoiding
+    repeated full-dataframe indexing for same-date games.
+    """
+    required_targets = {"game_id", "season", "week", "game_date",
+                        "home_team", "away_team"}
+    missing_targets = required_targets - set(target_games.columns)
+    if missing_targets:
+        raise EventSamplerError(
+            f"target game table missing columns: {sorted(missing_targets)}"
+        )
+    selected_events = tuple(events or _EVENT_SPECS.keys())
+    unknown = set(selected_events) - set(_EVENT_SPECS)
+    if unknown:
+        raise EventSamplerError(f"unknown event types: {sorted(unknown)}")
+
+    # Keep only fields needed by the sampler. This materially reduces the
+    # repeated memory footprint versus copying the 372-column raw PBP table.
+    needed = {"season", "week", "game_date", "play_type"}
+    for event in selected_events:
+        spec = _EVENT_SPECS[event]
+        needed.add(spec["team_col"])
+        needed.update(spec["required"])
+        needed.update(spec["outcomes"])
+    missing_raw = needed - set(raw_pbp.columns)
+    if missing_raw:
+        raise EventSamplerError(
+            f"raw PBP missing event audit columns: {sorted(missing_raw)}"
+        )
+    compact = raw_pbp.loc[:, sorted(needed)].copy()
+    cache: dict[tuple[int, int, str], EmpiricalEventSampler] = {}
+    output: list[dict[str, Any]] = []
+    games = target_games.copy()
+    for col in ("season", "week"):
+        games[col] = pd.to_numeric(games[col], errors="raise").astype(int)
+    games["game_date"] = pd.to_datetime(games["game_date"], errors="raise").dt.strftime("%Y-%m-%d")
+    for game in games.sort_values(["season", "week", "game_date", "game_id"]).itertuples(index=False):
+        cache_key = (int(game.season), int(game.week), str(game.game_date))
+        sampler = cache.get(cache_key)
+        if sampler is None:
+            sampler = EmpiricalEventSampler(
+                compact, season=cache_key[0], week=cache_key[1],
+                recent_weeks=recent_weeks, min_sample=min_sample,
+                game_date=cache_key[2],
+            )
+            cache[cache_key] = sampler
+        for team_role, team in (("home", game.home_team), ("away", game.away_team)):
+            for event in selected_events:
+                result = sampler.support(event, str(team))
+                output.append({
+                    "game_id": str(game.game_id), "season": cache_key[0],
+                    "week": cache_key[1], "game_date": cache_key[2],
+                    "team_role": team_role, "team": str(team),
+                    **result,
+                })
+    return pd.DataFrame(output)
