@@ -127,3 +127,16 @@ Canonical engine blob remains `f4c562654c4b4c2e8183ecefef001e36c6bb1e46`; no can
 Elapsed-clock values are derived from the difference between successive snap clocks where observable; same-clock/terminal rows use a five-second lower-bound estimate, and period-crossing rows use the remaining period clock. This is an explicit approximation that must be included in the model validation report.
 
 The branch remains research-only. The engine source hash is unchanged. Full-game simulation remains blocked because special teams, penalty, and turnover-return outcome models are not yet implemented.
+
+
+### Follow-on fixes and latest CI — commit `c5659d4baf6b5872708ce43b3cfadb9e92e6696c`
+
+- Adapter tests: **13 passed in 0.97s**.
+- Canonical engine gate: **success**.
+- Added an indexed sampler so each play samples from prebuilt team/league, recent/full, exact/drop-field pools without rescanning all 429k rows.
+- Added strict roster aggregation-column validation and a test proving the constructor uses the target season rather than the engine's default 2025.
+- Added simulated-score-based QB/RB/receiver touchdown attribution.
+- Added raw PBP special-teams/penalty/turnover schema discovery via `special_teams_column_audit()`. It reports exact available columns, event coverage, examples, and play-type counts without assuming the 372-column raw schema.
+- Fixed regular-season overtime expiry: the single 10-minute overtime period now ends after its final live play; a tied expiry does not restart another overtime period. This has a real-engine integration test.
+
+The next required data step is to run `special_teams_column_audit(pbp_raw)` against the existing Drive-mounted raw PBP dataframe, then implement empirical special-team, penalty, and return samplers against the actual source columns. No new download is needed; use the already archived raw Parquet in Drive. Do not start simulations while these event models are blocked.
