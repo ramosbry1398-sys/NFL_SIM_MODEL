@@ -62,6 +62,31 @@ class _FakeSim:
             self.state.possession = self.state.home_team
 
 
+class _ScoreSim(_FakeSim):
+    def __init__(self):
+        super().__init__()
+        self.player_box = {}
+        self.scored = 0
+
+    def score(self, team, points):
+        self.scored += points
+
+    def record_player(self, player, field_name, value=1):
+        if player is not None:
+            self.player_box[(player["player_id"], field_name)] = (
+                self.player_box.get((player["player_id"], field_name), 0) + value
+            )
+
+    def choose_qb(self, team):
+        return {"player_id": "QB1"}
+
+    def choose_receiver(self, team):
+        return {"player_id": "WR1"}
+
+    def choose_rusher(self, team):
+        return {"player_id": "RB1"}
+
+
 def _sampler_frame(n=80):
     rows = []
     for i in range(n):
@@ -174,3 +199,17 @@ def test_kickoff_is_blocked_until_empirical_special_teams_exist():
     install_clock_and_empirical_play_adapter(sim, _engine_stub(), sampler)
     with pytest.raises(UnsupportedSpecialTeams):
         sim.kickoff("HOME")
+
+
+
+def test_touchdown_player_stats_follow_simulated_score_not_historical_flag():
+    sim = _ScoreSim()
+    sampler = EmpiricalPlaySampler(_sampler_frame(), 2025, 11, 2, min_sample=30)
+    install_clock_and_empirical_play_adapter(sim, _engine_stub(), sampler)
+    sim.choose_qb("AWAY")
+    sim.choose_receiver("AWAY")
+    sim._adapter_current_action = "pass"
+    sim.score("AWAY", 6)
+    assert sim.scored == 6
+    assert sim.player_box[("QB1", "passing_tds")] == 1
+    assert sim.player_box[("WR1", "receiving_tds")] == 1
