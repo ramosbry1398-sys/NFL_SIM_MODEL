@@ -311,7 +311,6 @@ def audit_event_support(raw_pbp: pd.DataFrame, target_games: pd.DataFrame,
         spec = _EVENT_SPECS[event]
         needed.add(spec["team_col"])
         needed.update(spec["required"])
-        needed.update(spec["outcomes"])
     missing_raw = needed - set(raw_pbp.columns)
     if missing_raw:
         raise EventSamplerError(
