@@ -454,7 +454,12 @@ def build_pregame_simulator(engine_module, home_team: str, away_team: str,
                             player_games_pregame: pd.DataFrame, season: int,
                             seed: int = 1, **kwargs):
     """Build rosters from strict pregame rows, then restore engine module globals."""
-    required = {"team", "season", "week", "player_id", "player_name", "position_clean"}
+    required = {
+        "team", "season", "week", "player_id", "player_name", "position_clean",
+        "carries", "targets", "receptions", "rushing_yards", "receiving_yards",
+        "passing_yards", "passing_tds", "rushing_tds", "receiving_tds",
+        "target_share", "offense_snaps", "offense_pct",
+    }
     missing = required - set(player_games_pregame.columns)
     if missing:
         raise AdapterGateError(f"roster frame missing columns: {sorted(missing)}")
