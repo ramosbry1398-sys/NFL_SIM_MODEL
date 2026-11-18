@@ -305,3 +305,32 @@ def test_raw_event_schema_audit_reports_available_special_team_and_penalty_field
     assert "kickoff_touchback" in report["found_semantics"]["kickoff"]
     assert "penalty_yards" in report["found_semantics"]["penalty"]
     assert report["play_type_counts"]["punt"] == 1
+
+
+
+def test_overtime_clock_expiry_ends_single_regular_season_overtime_period():
+    sim = engine.DriveSim2("HOME", "AWAY", seed=23)
+    sim.state.quarter = 5
+    sim.state.half = 3
+    sim.state.overtime = True
+    sim.state.quarter_seconds_remaining = 1
+    sim.state.half_seconds_remaining = 1
+    sim.state.game_seconds_remaining = 1
+    sim.state.possession = "AWAY"
+    sim.state.defense = "HOME"
+
+    sampler = EmpiricalPlaySampler(_sampler_frame(), 2025, 11, 2, min_sample=30)
+    install_clock_and_empirical_play_adapter(sim, engine, sampler)
+    sim.maybe_penalty = lambda: None
+    sim.model_action = lambda: "run"
+    sim.sample_outcome = lambda action: {
+        "action": "run", "yards_gained": 1, "elapsed_seconds": 5,
+        "first_down": 0, "touchdown": 0, "interception": 0, "fumble_lost": 0,
+    }
+    sim.execute_play()
+
+    assert sim.state.game_over is True
+    assert sim.state.overtime is True
+    assert sim.state.quarter == 5
+    assert sim.state.game_seconds_remaining == 0
+    assert sim.state.quarter_seconds_remaining == 0
