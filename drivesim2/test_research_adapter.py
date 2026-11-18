@@ -12,6 +12,7 @@ from research_adapter import (
     EmpiricalPlaySampler,
     PregameCutoff,
     UnsupportedSpecialTeams,
+    build_pregame_simulator,
     install_clock_and_empirical_play_adapter,
     prepare_pregame_frames,
 )
@@ -259,3 +260,27 @@ def test_real_engine_period_boundary_resolves_play_before_transition(
     assert sim.state.play_log[-1]["quarter"] == quarter
     assert sim.state.play_log[-1]["clock"] == 0
     assert sim._adapter_clock_audit[-1]["discarded_after_period_zero"] == 4
+
+
+
+def test_roster_builder_uses_target_season_instead_of_engine_default_2025():
+    rows = []
+    for team in ("HOME", "AWAY"):
+        for player_id, position, offense_pct in (
+            (f"{team}_QB", "QB", 0.95),
+            (f"{team}_RB", "RB", 0.35),
+        ):
+            rows.append({
+                "season": 2026, "week": 1, "team": team,
+                "player_id": player_id, "player_name": player_id,
+                "position_clean": position, "carries": 8, "targets": 3,
+                "receptions": 2, "rushing_yards": 35, "receiving_yards": 15,
+                "passing_yards": 180 if position == "QB" else 0,
+                "passing_tds": 1 if position == "QB" else 0,
+                "rushing_tds": 0, "receiving_tds": 0, "target_share": 0.2,
+                "offense_snaps": 50, "offense_pct": offense_pct,
+            })
+    frame = pd.DataFrame(rows)
+    sim = build_pregame_simulator(engine, "HOME", "AWAY", frame, season=2026, seed=19)
+    assert sim.rosters["HOME"]["qb_id"] == "HOME_QB"
+    assert sim.rosters["AWAY"]["qb_id"] == "AWAY_QB"
