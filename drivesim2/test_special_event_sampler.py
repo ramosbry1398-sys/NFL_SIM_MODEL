@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from special_event_sampler import EmpiricalEventSampler, EventSamplerError
+from special_event_sampler import EmpiricalEventSampler, EventSamplerError, audit_event_outcomes
 
 
 def _raw_events():
@@ -155,3 +155,15 @@ def test_coverage_reports_actual_nonnull_outcome_fields():
     assert report["kickoff"]["schema_ready"]
     assert report["kickoff"]["event_rows"] == 35
     assert report["kickoff"]["outcome_fields"]["kickoff_return_yards"]["non_null"] == 17
+
+
+def test_full_source_event_audit_reports_team_counts_and_outcome_coverage():
+    report = audit_event_outcomes(_raw_events())
+    kickoff = report["events"]["kickoff"]
+    assert kickoff["event_rows"] == 35
+    assert kickoff["team_counts"] == {"GB": 35}
+    assert kickoff["outcomes"]["kickoff_return_yards"]["non_null"] == 17
+    assert kickoff["outcomes"]["kickoff_touchback"]["value_counts"] == {"1": 18, "0": 17}
+    penalty = report["events"]["penalty"]
+    assert penalty["complete_required_rows"] == 35
+    assert penalty["outcomes"]["penalty_type"]["value_counts"]["Offensive Holding"] == 35
