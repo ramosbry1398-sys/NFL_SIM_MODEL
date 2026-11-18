@@ -149,11 +149,12 @@ class EmpiricalPlaySampler:
         ]
 
     def sample(self, team: str, action: str, down: str, distance: str,
-               field: str, rng: np.random.Generator) -> dict[str, Any]:
+               field: str, rng: np.random.Generator,
+               distance_yards: float, yardline_100: float) -> dict[str, Any]:
         if action not in {"run", "pass"}:
             raise UnsupportedSpecialTeams(f"no empirical {action!r} sampler is installed")
-        self._sample_distance = distance_to_yards(distance)
-        self._sample_yardline = field_to_yardline(field)
+        self._sample_distance = float(distance_yards)
+        self._sample_yardline = float(yardline_100)
         for source, mask in self._candidates(team, action, down, distance, field):
             pool = self.pbp.loc[mask]
             if len(pool) >= self.min_sample:
@@ -163,8 +164,9 @@ class EmpiricalPlaySampler:
                 # Historical flags describe the source game, not this simulated state.
                 yards = float(pd.to_numeric(pd.Series([row.get("yards_gained", 0)]),
                                              errors="coerce").fillna(0).iloc[0])
-                row["first_down"] = int(yards >= self._sample_distance)
-                row["touchdown"] = int(self._sample_yardline - yards <= 0)
+                # Engine recomputes these against the post-penalty simulated state.
+                row["first_down"] = 0
+                row["touchdown"] = 0
                 self.audit.append({"team": team, "action": action, "source": source,
                                    "n": int(len(pool))})
                 return row
@@ -262,6 +264,8 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
             distance=engine_module.bucket_distance(state.distance),
             field=engine_module.bucket_field(state.yardline_100),
             rng=self.rng,
+            distance_yards=state.distance,
+            yardline_100=state.yardline_100,
         )
 
     def fallback_outcome(self, action):
