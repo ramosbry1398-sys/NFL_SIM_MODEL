@@ -13,12 +13,24 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 import joblib
-PLAY_MODEL_PATH = Path('/content/gdrive/MyDrive/NFL_Model/drivesim_v1_research/experiments/sequential_engine_v1/component_01/play_selection_model.joblib')
+PLAY_MODEL_PATH = None
 RULES = {'quarters': 4, 'quarter_seconds': 900, 'regulation_seconds': 3600, 'halftime_seconds': 1800, 'two_minute_warning_seconds': 120, 'play_clock_seconds': 40, 'play_clock_after_stoppage': 25, 'timeouts_per_half': 3, 'ot_timeouts_per_team': 3, 'timeouts_reset_at_halftime': True, 'field_length_yards': 100, 'end_zone_yards': 10, 'touchback_start_yardline': 25, 'punt_touchback_yardline': 20, 'td_points': 6, 'fg_points': 3, 'pat_points': 1, 'two_point_points': 2, 'safety_points': 2, 'pat_distance_yards': 33, 'two_point_start_yardline': 2, 'fourth_down_go_threshold_yardline': 55, 'fourth_down_short_distance': 2, 'fg_base_success': {20: 0.985, 30: 0.965, 40: 0.9, 50: 0.78, 55: 0.69, 60: 0.52, 65: 0.25}, 'blocked_punt_rate': 0.007, 'blocked_fg_rate': 0.008, 'fumble_on_rush_rate': 0.012, 'fumble_on_reception_rate': 0.01, 'fumble_on_sack_rate': 0.025, 'penalty_rate': 0.06, 'offensive_penalty_share': 0.52, 'defensive_penalty_share': 0.48, 'accepted_penalty_rate': 0.78, 'penalty_yard_choices': [5, 10, 15], 'normal_play_seconds': (24, 38), 'hurry_play_seconds': (10, 23), 'slow_play_seconds': (32, 40), 'min_usage_weight': 0.001, 'qb_scramble_rate': 0.055, 'target_tight_end_bonus': 1.0, 'target_wr_bonus': 1.1, 'target_rb_bonus': 0.8, 'two_point_base_rate_after_td': 0.025, 'onside_base_rate': 0.01, 'onside_recovery_rate': 0.105, 'challenges_enabled': False, 'challenge_note': 'Skipped in v1; no replay overturn model.', 'regular_season_ot_enabled': True, 'max_ot_seconds': 600}
-play_model = joblib.load(PLAY_MODEL_PATH)
+play_model = None
+players_df = pd.DataFrame()
 OUTCOME_GROUPS = {}
 GLOBAL_OUTCOME_GROUPS = {}
 CAL = {}
+
+
+def configure_engine(players=None, action_model=None, outcome_groups=None, global_outcome_groups=None, calibration=None):
+    """Inject runtime assets without importing notebook state or hard-coded local paths."""
+    global players_df, play_model, OUTCOME_GROUPS, GLOBAL_OUTCOME_GROUPS, CAL
+    players_df = players.copy() if players is not None else pd.DataFrame()
+    play_model = action_model
+    OUTCOME_GROUPS = outcome_groups or {}
+    GLOBAL_OUTCOME_GROUPS = global_outcome_groups or {}
+    CAL = calibration or {}
+    return True
 
 def clamp(x, lo, hi):
     return max(lo, min(hi, x))
@@ -79,8 +91,6 @@ def score_hurry_factor(state):
 
 def is_two_minute_warning(state):
     return state.half in (1, 2) and state.half_seconds_remaining <= 120 and (not state.two_minute_warning_used)
-players_df = players_df.copy()
-
 def build_roster(team, season=2025):
     d = players_df[(players_df['team'] == team) & (players_df['season'] <= season)].copy()
     if d.empty:
@@ -282,9 +292,12 @@ class DriveSim2:
     def model_action(self):
         s = self.state
         X = pd.DataFrame([{'down': s.down, 'ydstogo': s.distance, 'yardline_100': s.yardline_100, 'qtr': s.quarter, 'game_seconds_remaining': s.game_seconds_remaining, 'half_seconds_remaining': s.half_seconds_remaining, 'score_differential': s.offense_score - s.defense_score, 'posteam_timeouts_remaining': self.timeouts(s.possession), 'defteam_timeouts_remaining': self.timeouts(s.defense), 'down_missing': 0}])
-        probs = play_model.predict_proba(X)[0]
-        classes = list(play_model.classes_)
-        p = dict(zip(classes, probs))
+        if play_model is None:
+            p = {'run': 0.50, 'pass': 0.50, 'punt': 0.0, 'field_goal': 0.0}
+        else:
+            probs = play_model.predict_proba(X)[0]
+            classes = list(play_model.classes_)
+            p = dict(zip(classes, probs))
         if s.down == 4:
             return self.fourth_down_decision(p)
         if s.yardline_100 <= 40 and s.down >= 3:
