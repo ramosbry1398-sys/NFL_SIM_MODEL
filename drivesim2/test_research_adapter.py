@@ -131,9 +131,17 @@ def test_pregame_cutoff_excludes_target_week_and_same_date():
     ])
     players = pd.DataFrame([
         {"season": 2025, "week": 10, "team": "AWAY", "player_id": "1",
-         "player_name": "QB", "position_clean": "QB"},
+         "player_name": "QB", "position_clean": "QB", "carries": 0,
+         "targets": 0, "receptions": 0, "rushing_yards": 0, "receiving_yards": 0,
+         "passing_yards": 100, "passing_tds": 1, "rushing_tds": 0,
+         "receiving_tds": 0, "target_share": 0.0, "offense_snaps": 50,
+         "offense_pct": 1.0},
         {"season": 2025, "week": 11, "team": "AWAY", "player_id": "1",
-         "player_name": "QB", "position_clean": "QB"},
+         "player_name": "QB", "position_clean": "QB", "carries": 0,
+         "targets": 0, "receptions": 0, "rushing_yards": 0, "receiving_yards": 0,
+         "passing_yards": 120, "passing_tds": 1, "rushing_tds": 0,
+         "receiving_tds": 0, "target_share": 0.0, "offense_snaps": 55,
+         "offense_pct": 1.0},
     ])
     p, pg = prepare_pregame_frames(
         pbp, players, PregameCutoff(2025, 11, "2025-11-15")
