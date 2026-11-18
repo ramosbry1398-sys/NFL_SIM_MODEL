@@ -44,6 +44,9 @@ def prepare_pregame_frames(
     }
     required_players = {
         "season", "week", "team", "player_id", "player_name", "position_clean",
+        "carries", "targets", "receptions", "rushing_yards", "receiving_yards",
+        "passing_yards", "passing_tds", "rushing_tds", "receiving_tds",
+        "target_share", "offense_snaps", "offense_pct",
     }
     missing_pbp = required_pbp - set(pbp.columns)
     missing_players = required_players - set(player_games.columns)
