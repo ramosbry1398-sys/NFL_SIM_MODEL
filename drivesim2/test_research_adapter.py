@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import drivesim2_engine as engine
+
 from research_adapter import (
     AdapterGateError,
     EmpiricalPlaySampler,
@@ -213,3 +215,47 @@ def test_touchdown_player_stats_follow_simulated_score_not_historical_flag():
     assert sim.scored == 6
     assert sim.player_box[("QB1", "passing_tds")] == 1
     assert sim.player_box[("WR1", "receiving_tds")] == 1
+
+
+
+@pytest.mark.parametrize(
+    "quarter,qclock,gameclock,halfclock,expected_quarter,expected_possession",
+    [
+        (1, 1, 2701, 901, 2, "AWAY"),
+        (2, 1, 1801, 1, 3, "HOME"),
+        (3, 1, 901, 901, 4, "AWAY"),
+    ],
+)
+def test_real_engine_period_boundary_resolves_play_before_transition(
+    quarter, qclock, gameclock, halfclock, expected_quarter, expected_possession
+):
+    sim = engine.DriveSim2("HOME", "AWAY", seed=11)
+    sim.state.quarter = quarter
+    sim.state.half = 1 if quarter <= 2 else 2
+    sim.state.quarter_seconds_remaining = qclock
+    sim.state.game_seconds_remaining = gameclock
+    sim.state.half_seconds_remaining = halfclock
+    sim.state.possession = "AWAY"
+    sim.state.defense = "HOME"
+    sim.state.second_half_kickoff_team = "HOME"
+
+    sampler = EmpiricalPlaySampler(_sampler_frame(), 2025, 11, 2, min_sample=30)
+    install_clock_and_empirical_play_adapter(sim, engine, sampler)
+
+    # Keep this integration test focused on play/clock ordering. Full-game event
+    # models remain fail-closed in the adapter.
+    sim.maybe_penalty = lambda: None
+    sim.model_action = lambda: "run"
+    sim.sample_outcome = lambda action: {
+        "action": "run", "yards_gained": 1, "elapsed_seconds": 5,
+        "first_down": 0, "touchdown": 0, "interception": 0, "fumble_lost": 0,
+    }
+    sim.execute_play()
+
+    assert sim.state.quarter == expected_quarter
+    assert sim.state.possession == expected_possession
+    assert sim.state.quarter_seconds_remaining == 900
+    assert sim.state.game_seconds_remaining == gameclock - 1
+    assert sim.state.play_log[-1]["quarter"] == quarter
+    assert sim.state.play_log[-1]["clock"] == 0
+    assert sim._adapter_clock_audit[-1]["discarded_after_period_zero"] == 4
