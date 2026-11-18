@@ -167,3 +167,16 @@ def test_full_source_event_audit_reports_team_counts_and_outcome_coverage():
     penalty = report["events"]["penalty"]
     assert penalty["complete_required_rows"] == 35
     assert penalty["outcomes"]["penalty_type"]["value_counts"]["Offensive Holding"] == 35
+
+
+def test_support_reports_cutoff_specific_backoff_counts_without_sampling():
+    sampler = EmpiricalEventSampler(_raw_events(), 2025, 10, 2, min_sample=30)
+    report = sampler.support("kickoff", "GB")
+    assert report["event"] == "kickoff"
+    assert report["team"] == "GB"
+    assert report["tier_counts"]["team_recent"] == 35
+    assert report["tier_counts"]["team_full"] == 35
+    assert report["tier_counts"]["league_full"] == 35
+    assert report["selected_source"] == "team_recent"
+    assert report["supported"] is True
+    assert sampler.audit == []
