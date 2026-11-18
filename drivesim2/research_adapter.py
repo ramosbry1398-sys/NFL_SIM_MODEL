@@ -125,21 +125,66 @@ def field_to_yardline(bucket: str) -> float:
             "midfield": 50.0, "backed_up": 75.0}.get(str(bucket), 50.0)
 
 
-def special_teams_column_audit(pbp: pd.DataFrame) -> dict[str, list[str]]:
-    """Return candidate raw-PBP columns without assuming archive-specific names."""
-    terms = {
-        "field_goal": ("field_goal", "kick_distance", "fg_"),
-        "punt": ("punt", "return_yards", "kick_distance"),
-        "kickoff": ("kickoff", "kickoff_return", "return_yards"),
-        "conversion": ("extra_point", "two_point", "conversion"),
-        "penalty": ("penalty", "penalty_yards", "penalty_team"),
+def special_teams_column_audit(pbp: pd.DataFrame) -> dict[str, Any]:
+    """Discover raw PBP event fields and report coverage without guessing schema."""
+    semantic_candidates = {
+        "field_goal": ("field_goal_attempt", "field_goal_result", "kick_distance", "fg_prob"),
+        "punt": ("punt_attempt", "punt_blocked", "punt_inside_twenty", "punt_in_endzone",
+                 "punt_out_of_bounds", "punt_downed", "punt_fair_catch", "kick_distance"),
+        "kickoff": ("kickoff_attempt", "kickoff_returner_player_id", "kickoff_return_yards",
+                    "kickoff_touchback", "kickoff_in_endzone", "kickoff_out_of_bounds",
+                    "kickoff_downed", "kickoff_fair_catch", "kick_distance"),
+        "conversion": ("extra_point_attempt", "extra_point_result", "two_point_attempt",
+                       "two_point_conv_result"),
+        "penalty": ("penalty", "penalty_type", "penalty_yards", "penalty_team",
+                    "penalty_declined", "penalty_offsetting", "penalty_no_play",
+                    "penalty_first_down"),
+        "turnover_return": ("interception", "interception_player_id", "fumble_lost",
+                            "fumble_recovery_1_team", "fumble_recovery_1_yards",
+                            "return_yards"),
     }
-    columns = [str(c) for c in pbp.columns]
+    columns = set(map(str, pbp.columns))
+    found = {
+        group: [name for name in names if name in columns]
+        for group, names in semantic_candidates.items()
+    }
+    pattern_hits = {
+        group: sorted(c for c in columns if any(token in c.lower() for token in tokens))
+        for group, tokens in {
+            "field_goal": ("field_goal", "fg_", "kick_distance"),
+            "punt": ("punt", "return_yards", "kick_distance"),
+            "kickoff": ("kickoff", "return_yards", "kick_distance"),
+            "conversion": ("extra_point", "two_point", "conversion"),
+            "penalty": ("penalty",),
+            "turnover_return": ("interception", "fumble", "return_yards"),
+        }.items()
+    }
+    coverage = {}
+    for group, names in found.items():
+        coverage[group] = {}
+        for name in names:
+            col = pbp[name]
+            non_null = int(col.notna().sum())
+            if pd.api.types.is_numeric_dtype(col) or pd.api.types.is_bool_dtype(col):
+                nonzero = int((pd.to_numeric(col, errors="coerce").fillna(0) != 0).sum())
+            else:
+                nonzero = int((col.notna() & col.astype(str).ne("")).sum())
+            coverage[group][name] = {
+                "non_null": non_null,
+                "nonzero_or_nonempty": nonzero,
+                "examples": col.dropna().astype(str).drop_duplicates().head(8).tolist(),
+            }
+    play_types = {}
+    if "play_type" in pbp.columns:
+        play_types = pbp["play_type"].fillna("<NA>").astype(str).value_counts().to_dict()
     return {
-        group: sorted({c for c in columns if any(token in c.lower() for token in tokens)})
-        for group, tokens in terms.items()
+        "rows": int(len(pbp)),
+        "columns": int(len(pbp.columns)),
+        "found_semantics": found,
+        "pattern_hits": pattern_hits,
+        "coverage": coverage,
+        "play_type_counts": play_types,
     }
-
 
 class EmpiricalPlaySampler:
     """Indexed play-level sampler with audited team/league recent/full backoff."""
