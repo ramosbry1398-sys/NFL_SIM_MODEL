@@ -97,6 +97,15 @@ def _valid_action_rows(df: pd.DataFrame, action: str) -> pd.DataFrame:
     return x
 
 
+def distance_to_yards(bucket: str) -> float:
+    return {"short": 2.0, "medium": 5.0, "long": 8.0, "very_long": 15.0}.get(str(bucket), 10.0)
+
+
+def field_to_yardline(bucket: str) -> float:
+    return {"goal": 5.0, "red_zone": 15.0, "plus": 30.0,
+            "midfield": 50.0, "backed_up": 75.0}.get(str(bucket), 50.0)
+
+
 class EmpiricalPlaySampler:
     """Play-level sampler with audited team/league recent/full backoff."""
 
@@ -110,7 +119,7 @@ class EmpiricalPlaySampler:
         if self.min_sample < 1:
             raise ValueError("min_sample must be >= 1")
         required = {"posteam", "action", "down_bucket", "distance_bucket",
-                    "field_bucket", "yards_gained", "season", "week"}
+                    "field_bucket", "yards_gained", "season", "week", "down", "ydstogo"}
         missing = required - set(self.pbp.columns)
         if missing:
             raise AdapterGateError(f"sampler missing columns: {sorted(missing)}")
@@ -143,12 +152,19 @@ class EmpiricalPlaySampler:
                field: str, rng: np.random.Generator) -> dict[str, Any]:
         if action not in {"run", "pass"}:
             raise UnsupportedSpecialTeams(f"no empirical {action!r} sampler is installed")
+        self._sample_distance = distance_to_yards(distance)
+        self._sample_yardline = field_to_yardline(field)
         for source, mask in self._candidates(team, action, down, distance, field):
             pool = self.pbp.loc[mask]
             if len(pool) >= self.min_sample:
                 row = pool.iloc[int(rng.integers(0, len(pool)))].to_dict()
                 row["_adapter_source"] = source
                 row["_adapter_n"] = int(len(pool))
+                # Historical flags describe the source game, not this simulated state.
+                yards = float(pd.to_numeric(pd.Series([row.get("yards_gained", 0)]),
+                                             errors="coerce").fillna(0).iloc[0])
+                row["first_down"] = int(yards >= self._sample_distance)
+                row["touchdown"] = int(self._sample_yardline - yards <= 0)
                 self.audit.append({"team": team, "action": action, "source": source,
                                    "n": int(len(pool))})
                 return row
@@ -233,11 +249,9 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
                 self.end_quarter()
 
     def kickoff(self, receiving_team):
-        # NFL game clock does not run during a kickoff.
-        state = self.state
-        state.possession = receiving_team
-        state.defense = state.home_team if receiving_team == state.away_team else state.away_team
-        self.start_drive(start_yardline=engine_module.RULES["touchback_start_yardline"])
+        raise UnsupportedSpecialTeams(
+            "full-game simulation blocked: empirical kickoff/return adapter not installed"
+        )
 
     def sample_outcome(self, action):
         state = self.state
@@ -265,11 +279,10 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
         if state.down == 4:
             # Preserve existing field-goal/punt/decision policy; the go decision
             # below is team-specific rather than the engine's hardcoded 50/50.
-            if state.yardline_100 >= 60 and state.distance > 3:
-                return "punt"
-            if state.yardline_100 <= 45 and state.distance > 4:
-                return "field_goal"
-            return "go"
+            return self.fourth_down_decision({
+                "run": probs["run"], "pass": probs["pass"],
+                "punt": 0.0, "field_goal": 0.0
+            })
         weights = np.array([probs["run"], probs["pass"]], dtype=float)
         hurry = engine_module.clock_hurry_factor(state) * engine_module.score_hurry_factor(state)
         if hurry > 1.15:
@@ -327,10 +340,9 @@ def build_pregame_simulator(engine_module, home_team: str, away_team: str,
     old_builder = engine_module.build_roster
     try:
         engine_module.players_df = player_games_pregame.copy()
-        engine_module.build_roster = lambda team, season=2025: old_builder(team, season=int(season))
-        # Constructor calls build_roster(team) with default 2025. Bind target season explicitly.
-        engine_module.build_roster = lambda team, season=2025: old_builder(team, season=int(globals_season))
-        globals_season = int(season)
+        # Constructor calls build_roster(team) without passing season; bind target season.
+        target_season = int(season)
+        engine_module.build_roster = lambda team, season=2025: old_builder(team, season=target_season)
         sim = engine_module.DriveSim2(home_team, away_team, seed=seed, **kwargs)
     finally:
         engine_module.players_df = old_players
