@@ -48,6 +48,9 @@ class _FakeSim:
     def kickoff(self, receiving_team):
         return None
 
+    def end_drive(self, reason, turnover=False, kickoff=False):
+        return None
+
     def end_quarter(self):
         assert self.play_completed
         self.period_transition_saw_completed_play = True
