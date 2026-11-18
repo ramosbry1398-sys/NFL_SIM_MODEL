@@ -224,3 +224,42 @@ def test_support_audit_tolerates_absent_optional_outcome_columns():
     ].iloc[0]
     assert penalty_chi["selected_source"] == "team_recent"
     assert penalty_chi["tier_counts"]["team_recent"] == 35
+
+
+def test_support_audit_retains_flag_columns_for_flag_driven_events():
+    raw = _raw_events()
+    templates = []
+    cases = [
+        ("two_point_attempt", "two_point_conv_result", "success", "GB", None),
+        ("penalty", "penalty_type", "Offensive Holding", "CHI", "CHI"),
+        ("interception", "interception_player_id", "def1", "CHI", None),
+        ("fumble_lost", "fumble_recovery_1_team", "GB", "GB", None),
+    ]
+    for flag, outcome_col, outcome, posteam, penalty_team in cases:
+        for _ in range(35):
+            row = raw.iloc[0].copy()
+            row["season"], row["week"], row["game_date"] = 2025, 9, "2025-10-25"
+            row["play_type"], row["posteam"], row["penalty_team"] = "pass", posteam, penalty_team
+            for flag_col in ("two_point_attempt", "penalty", "interception", "fumble_lost"):
+                row[flag_col] = int(flag_col == flag)
+            row[outcome_col] = outcome
+            if flag == "fumble_lost":
+                row["fumble_recovery_1_yards"] = 0
+            templates.append(row)
+    raw = pd.concat([raw, pd.DataFrame(templates)], ignore_index=True)
+    targets = pd.DataFrame([{
+        "game_id": "2025_10_CHI_GB", "season": 2025, "week": 10,
+        "game_date": "2025-10-30", "home_team": "CHI", "away_team": "GB",
+    }])
+    report = audit_event_support(
+        raw, targets, recent_weeks=8, min_sample=30,
+        events=("two_point", "penalty", "interception", "fumble_lost"),
+    )
+    assert len(report) == 8
+    for event, team in (("two_point", "GB"), ("penalty", "CHI"),
+                        ("interception", "CHI"), ("fumble_lost", "GB")):
+        row = report.loc[
+            report["event"].eq(event) & report["team"].eq(team)
+        ].iloc[0]
+        assert row["tier_counts"]["team_recent"] == 35
+        assert row["selected_source"] == "team_recent"
