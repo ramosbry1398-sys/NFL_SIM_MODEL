@@ -59,7 +59,7 @@ class _FakeSim:
             self.state.possession = self.state.home_team
 
 
-def _sampler_frame(n=40):
+def _sampler_frame(n=80):
     rows = []
     for i in range(n):
         rows.append({
@@ -116,7 +116,7 @@ def test_empirical_sampler_uses_play_rows_and_excludes_conversion_attempts():
     sampler = EmpiricalPlaySampler(frame, 2025, 11, recent_weeks=2, min_sample=30)
     probs, source, n = sampler.action_probabilities("AWAY", "1", "long", "midfield")
     assert source == "team_recent"
-    assert n == 40
+    assert n == 80
     assert probs["run"] == pytest.approx(0.5)
     assert probs["pass"] == pytest.approx(0.5)
     sampled = sampler.sample(
