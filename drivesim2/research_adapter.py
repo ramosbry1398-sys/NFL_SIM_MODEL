@@ -358,7 +358,11 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
             # Resolve the live play, score, turnover, and PAT before changing periods.
             if self._adapter_pending_period_end:
                 self._adapter_pending_period_end = False
-                self.end_quarter()
+                if self.state.overtime:
+                    # Regular-season OT is one 10-minute period; a tied expiry is a final tie.
+                    self.state.game_over = True
+                else:
+                    self.end_quarter()
 
     def kickoff(self, receiving_team):
         raise UnsupportedSpecialTeams(
