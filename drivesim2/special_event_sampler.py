@@ -133,6 +133,9 @@ def audit_event_outcomes(raw_pbp: pd.DataFrame) -> dict[str, Any]:
                         "p90": float(numeric.quantile(0.90)),
                         "max": float(numeric.max()),
                     }
+                    if numeric.nunique() <= 20:
+                        counts = series.dropna().astype(str).value_counts()
+                        item["value_counts"] = {str(k): int(v) for k, v in counts.items()}
             else:
                 counts = series.dropna().astype(str).value_counts().head(20)
                 if len(counts):
