@@ -15,6 +15,7 @@ from research_adapter import (
     build_pregame_simulator,
     install_clock_and_empirical_play_adapter,
     prepare_pregame_frames,
+    special_teams_column_audit,
 )
 
 
@@ -284,3 +285,23 @@ def test_roster_builder_uses_target_season_instead_of_engine_default_2025():
     sim = build_pregame_simulator(engine, "HOME", "AWAY", frame, season=2026, seed=19)
     assert sim.rosters["HOME"]["qb_id"] == "HOME_QB"
     assert sim.rosters["AWAY"]["qb_id"] == "AWAY_QB"
+
+
+
+def test_raw_event_schema_audit_reports_available_special_team_and_penalty_fields():
+    raw = pd.DataFrame({
+        "play_type": ["field_goal", "punt", "kickoff"],
+        "field_goal_attempt": [1, 0, 0],
+        "field_goal_result": ["made", None, None],
+        "punt_blocked": [0, 1, 0],
+        "kickoff_touchback": [0, 0, 1],
+        "penalty_yards": [0, 10, 0],
+        "two_point_conv_result": [None, None, "success"],
+    })
+    report = special_teams_column_audit(raw)
+    assert report["rows"] == 3
+    assert "field_goal_result" in report["found_semantics"]["field_goal"]
+    assert "punt_blocked" in report["found_semantics"]["punt"]
+    assert "kickoff_touchback" in report["found_semantics"]["kickoff"]
+    assert "penalty_yards" in report["found_semantics"]["penalty"]
+    assert report["play_type_counts"]["punt"] == 1
