@@ -1,0 +1,173 @@
+"""Unit tests for the isolated DriveSim2 research adapter."""
+
+from types import SimpleNamespace
+import numpy as np
+import pandas as pd
+import pytest
+
+from research_adapter import (
+    AdapterGateError,
+    EmpiricalPlaySampler,
+    PregameCutoff,
+    UnsupportedSpecialTeams,
+    install_clock_and_empirical_play_adapter,
+    prepare_pregame_frames,
+)
+
+
+def _engine_stub():
+    return SimpleNamespace(
+        RULES={"touchback_start_yardline": 25},
+        bucket_down=lambda x: str(int(x)),
+        bucket_distance=lambda x: "long",
+        bucket_field=lambda x: "midfield",
+        clock_hurry_factor=lambda s: 1.0,
+        score_hurry_factor=lambda s: 1.0,
+    )
+
+
+class _FakeSim:
+    def __init__(self, quarter=1, qclock=2, gameclock=2702, halfclock=902):
+        self.state = SimpleNamespace(
+            quarter=quarter, quarter_seconds_remaining=qclock,
+            game_seconds_remaining=gameclock, half_seconds_remaining=halfclock,
+            half=1, two_minute_warning_used=False, possession="AWAY",
+            home_team="HOME", away_team="AWAY", game_over=False,
+        )
+        self.play_completed = False
+        self.period_transition_saw_completed_play = False
+
+    def advance_clock(self, seconds, stoppage=False):
+        self.state.quarter_seconds_remaining -= int(seconds)
+
+    def execute_play(self):
+        self.play_completed = True
+        self.advance_clock(5)
+        return "resolved"
+
+    def kickoff(self, receiving_team):
+        return None
+
+    def end_quarter(self):
+        assert self.play_completed
+        self.period_transition_saw_completed_play = True
+        self.state.quarter += 1
+        self.state.quarter_seconds_remaining = 900
+        if self.state.quarter == 3:
+            self.state.half = 2
+            self.state.half_seconds_remaining = 1800
+            self.state.possession = self.state.home_team
+
+
+def _sampler_frame(n=40):
+    rows = []
+    for i in range(n):
+        rows.append({
+            "season": 2025, "week": 10 if i % 2 else 9,
+            "posteam": "AWAY", "action": "run" if i % 2 else "pass",
+            "down": 1, "ydstogo": 10, "down_bucket": "1",
+            "distance_bucket": "long", "field_bucket": "midfield",
+            "yards_gained": 4 if i % 2 else 8, "elapsed_seconds": 27,
+            "complete_pass": int(i % 2 == 0), "incomplete_pass": 0,
+            "sack": 0, "interception": 0, "fumble_lost": 0,
+            "first_down": 0, "touchdown": 0,
+        })
+    # Conversion attempt: must never enter ordinary run/pass pools.
+    rows.append({
+        "season": 2025, "week": 10, "posteam": "AWAY", "action": "pass",
+        "down": np.nan, "ydstogo": 0, "down_bucket": "none",
+        "distance_bucket": "short", "field_bucket": "goal",
+        "yards_gained": 2, "elapsed_seconds": 5,
+    })
+    return pd.DataFrame(rows)
+
+
+def test_pregame_cutoff_excludes_target_week_and_same_date():
+    pbp = pd.DataFrame([
+        {"season": 2025, "week": 10, "game_id": "prior", "game_date": "2025-11-08",
+         "posteam": "AWAY", "action": "run", "down_bucket": "1",
+         "distance_bucket": "long", "field_bucket": "midfield", "yards_gained": 4,
+         "qtr": 1, "game_seconds_remaining": 3500, "quarter_seconds_remaining": 800},
+        {"season": 2025, "week": 10, "game_id": "same_day", "game_date": "2025-11-15",
+         "posteam": "AWAY", "action": "run", "down_bucket": "1",
+         "distance_bucket": "long", "field_bucket": "midfield", "yards_gained": 4,
+         "qtr": 1, "game_seconds_remaining": 3500, "quarter_seconds_remaining": 800},
+        {"season": 2025, "week": 11, "game_id": "target", "game_date": "2025-11-15",
+         "posteam": "AWAY", "action": "run", "down_bucket": "1",
+         "distance_bucket": "long", "field_bucket": "midfield", "yards_gained": 4,
+         "qtr": 1, "game_seconds_remaining": 3500, "quarter_seconds_remaining": 800},
+    ])
+    players = pd.DataFrame([
+        {"season": 2025, "week": 10, "team": "AWAY", "player_id": "1",
+         "player_name": "QB", "position_clean": "QB"},
+        {"season": 2025, "week": 11, "team": "AWAY", "player_id": "1",
+         "player_name": "QB", "position_clean": "QB"},
+    ])
+    p, pg = prepare_pregame_frames(
+        pbp, players, PregameCutoff(2025, 11, "2025-11-15")
+    )
+    assert p["game_id"].tolist() == ["prior"]
+    assert pg["week"].tolist() == [10]
+    assert p["elapsed_seconds"].between(5, 45).all()
+
+
+def test_empirical_sampler_uses_play_rows_and_excludes_conversion_attempts():
+    frame = _sampler_frame()
+    sampler = EmpiricalPlaySampler(frame, 2025, 11, recent_weeks=2, min_sample=30)
+    probs, source, n = sampler.action_probabilities("AWAY", "1", "long", "midfield")
+    assert source == "team_recent"
+    assert n == 40
+    assert probs["run"] == pytest.approx(0.5)
+    assert probs["pass"] == pytest.approx(0.5)
+    sampled = sampler.sample(
+        "AWAY", "pass", "1", "long", "midfield",
+        np.random.default_rng(7), distance_yards=10, yardline_100=50,
+    )
+    assert sampled["_adapter_n"] >= 30
+    assert sampled["down"] == 1
+    assert sampled["ydstogo"] == 10
+    assert sampled["first_down"] == 0
+    assert sampled["touchdown"] == 0
+
+
+def test_sampler_fails_closed_when_empirical_support_is_too_small():
+    sampler = EmpiricalPlaySampler(_sampler_frame(10), 2025, 11, 2, min_sample=30)
+    with pytest.raises(AdapterGateError):
+        sampler.sample(
+            "AWAY", "run", "1", "long", "midfield",
+            np.random.default_rng(1), distance_yards=10, yardline_100=50,
+        )
+
+
+def test_period_transition_occurs_after_play_and_discards_excess_time():
+    sim = _FakeSim(quarter=1, qclock=2, gameclock=2702, halfclock=902)
+    sampler = EmpiricalPlaySampler(_sampler_frame(), 2025, 11, 2, min_sample=30)
+    install_clock_and_empirical_play_adapter(sim, _engine_stub(), sampler)
+    assert sim.execute_play() == "resolved"
+    assert sim.period_transition_saw_completed_play
+    assert sim.state.quarter == 2
+    assert sim.state.quarter_seconds_remaining == 900
+    assert sim.state.game_seconds_remaining == 2700
+    assert sim._adapter_clock_audit == [{
+        "quarter": 1, "requested_seconds": 5, "consumed_seconds": 2,
+        "discarded_after_period_zero": 3,
+    }]
+
+
+def test_halftime_possession_changes_only_after_completed_play():
+    sim = _FakeSim(quarter=2, qclock=1, gameclock=1801, halfclock=1)
+    sampler = EmpiricalPlaySampler(_sampler_frame(), 2025, 11, 2, min_sample=30)
+    install_clock_and_empirical_play_adapter(sim, _engine_stub(), sampler)
+    sim.execute_play()
+    assert sim.period_transition_saw_completed_play
+    assert sim.state.quarter == 3
+    assert sim.state.half == 2
+    assert sim.state.possession == "HOME"
+
+
+def test_kickoff_is_blocked_until_empirical_special_teams_exist():
+    sim = _FakeSim()
+    sampler = EmpiricalPlaySampler(_sampler_frame(), 2025, 11, 2, min_sample=30)
+    install_clock_and_empirical_play_adapter(sim, _engine_stub(), sampler)
+    with pytest.raises(UnsupportedSpecialTeams):
+        sim.kickoff("HOME")
