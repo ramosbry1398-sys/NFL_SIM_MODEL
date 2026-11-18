@@ -277,9 +277,12 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
     original_execute = sim.execute_play
     original_kickoff = sim.kickoff
     original_end_drive = sim.end_drive
+    original_score = getattr(sim, "score", None)
 
     sim._adapter_pending_period_end = False
     sim._adapter_clock_audit = []
+    sim._adapter_selected_players = {}
+    sim._adapter_current_action = None
 
     def advance_clock(self, seconds, stoppage=False):
         state = self.state
@@ -299,6 +302,8 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
             state.two_minute_warning_used = True
 
     def execute_play(self):
+        self._adapter_selected_players = {}
+        self._adapter_current_action = None
         try:
             return original_execute()
         finally:
@@ -356,12 +361,13 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
         )
         self._adapter_last_action_source = {"source": source, "n": n}
         if state.down == 4:
-            # Preserve existing field-goal/punt/decision policy; the go decision
-            # below is team-specific rather than the engine's hardcoded 50/50.
-            return self.fourth_down_decision({
+            # Preserve existing field-goal/punt decision policy; go-play selection is empirical.
+            action = self.fourth_down_decision({
                 "run": probs["run"], "pass": probs["pass"],
                 "punt": 0.0, "field_goal": 0.0
             })
+            self._adapter_current_action = action
+            return action
         weights = np.array([probs["run"], probs["pass"]], dtype=float)
         hurry = engine_module.clock_hurry_factor(state) * engine_module.score_hurry_factor(state)
         if hurry > 1.15:
@@ -371,7 +377,9 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
         if state.down == 3 and state.distance >= 8:
             weights[1] *= 1.2
         weights /= weights.sum()
-        return self.rng.choice(["run", "pass"], p=weights)
+        action = self.rng.choice(["run", "pass"], p=weights)
+        self._adapter_current_action = action
+        return action
 
     def go_play_action(self):
         state = self.state
@@ -382,13 +390,42 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
             engine_module.bucket_field(state.yardline_100),
         )
         self._adapter_last_go_source = {"source": source, "n": n}
-        return self.rng.choice(["run", "pass"], p=[probs["run"], probs["pass"]])
+        action = self.rng.choice(["run", "pass"], p=[probs["run"], probs["pass"]])
+        self._adapter_current_action = action
+        return action
+
+    def capture_player(method_name, role):
+        original = getattr(sim, method_name, None)
+        if original is None:
+            return
+        def wrapped(self, *args, **kwargs):
+            player = original(*args, **kwargs)
+            if player is not None:
+                self._adapter_selected_players.setdefault(role, player)
+            return player
+        setattr(sim, method_name, MethodType(wrapped, sim))
+
+    def score(self, team, points):
+        original_score(team, points)
+        if int(points) == 6:
+            action = self._adapter_current_action
+            selected = self._adapter_selected_players
+            if action == "run":
+                self.record_player(selected.get("rusher"), "rushing_tds", 1)
+            elif action == "pass":
+                self.record_player(selected.get("qb"), "passing_tds", 1)
+                self.record_player(selected.get("receiver"), "receiving_tds", 1)
 
     def block_synthetic_special_teams(self, *args, **kwargs):
         raise UnsupportedSpecialTeams(
             "full-game simulation blocked: empirical FG/punt/kickoff/PAT adapter not installed"
         )
 
+    if original_score is not None:
+        sim.score = MethodType(score, sim)
+    capture_player("choose_qb", "qb")
+    capture_player("choose_rusher", "rusher")
+    capture_player("choose_receiver", "receiver")
     sim.advance_clock = MethodType(advance_clock, sim)
     sim.execute_play = MethodType(execute_play, sim)
     sim.kickoff = MethodType(kickoff, sim)
@@ -408,6 +445,7 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
         "original_execute_play": original_execute,
         "original_kickoff": original_kickoff,
         "original_end_drive": original_end_drive,
+        "original_score": original_score,
         "sampler": sampler,
     }
 
