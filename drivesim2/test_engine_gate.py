@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import py_compile
+import sys
 from pathlib import Path
 
 ENGINE = Path(__file__).with_name("drivesim2_engine_original.py")
@@ -17,6 +18,7 @@ def load_engine():
     spec = importlib.util.spec_from_file_location("drivesim2_engine_test", ENGINE)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
