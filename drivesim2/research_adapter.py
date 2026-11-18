@@ -122,6 +122,22 @@ def field_to_yardline(bucket: str) -> float:
             "midfield": 50.0, "backed_up": 75.0}.get(str(bucket), 50.0)
 
 
+def special_teams_column_audit(pbp: pd.DataFrame) -> dict[str, list[str]]:
+    """Return candidate raw-PBP columns without assuming archive-specific names."""
+    terms = {
+        "field_goal": ("field_goal", "kick_distance", "fg_"),
+        "punt": ("punt", "return_yards", "kick_distance"),
+        "kickoff": ("kickoff", "kickoff_return", "return_yards"),
+        "conversion": ("extra_point", "two_point", "conversion"),
+        "penalty": ("penalty", "penalty_yards", "penalty_team"),
+    }
+    columns = [str(c) for c in pbp.columns]
+    return {
+        group: sorted({c for c in columns if any(token in c.lower() for token in tokens)})
+        for group, tokens in terms.items()
+    }
+
+
 class EmpiricalPlaySampler:
     """Play-level sampler with audited team/league recent/full backoff."""
 
@@ -236,6 +252,7 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
     original_advance = sim.advance_clock
     original_execute = sim.execute_play
     original_kickoff = sim.kickoff
+    original_end_drive = sim.end_drive
 
     sim._adapter_pending_period_end = False
     sim._adapter_clock_audit = []
@@ -287,6 +304,24 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
     def fallback_outcome(self, action):
         raise AdapterGateError(f"synthetic fallback blocked for action={action}")
 
+    def maybe_penalty(self):
+        raise UnsupportedSpecialTeams(
+            "play blocked: empirical penalty/declined/offsetting-penalty model not installed"
+        )
+
+    def end_drive(self, reason, turnover=False, kickoff=False):
+        if kickoff:
+            raise UnsupportedSpecialTeams(
+                "drive-ending kickoff blocked until empirical kickoff/return model is installed"
+            )
+        return original_end_drive(reason=reason, turnover=turnover, kickoff=False)
+
+    def record_pat(self, team):
+        raise UnsupportedSpecialTeams("PAT outcome model not installed")
+
+    def record_two_point(self, team):
+        raise UnsupportedSpecialTeams("two-point conversion outcome model not installed")
+
     def model_action(self):
         state = self.state
         probs, source, n = sampler.action_probabilities(
@@ -335,6 +370,10 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
     sim.kickoff = MethodType(kickoff, sim)
     sim.sample_outcome = MethodType(sample_outcome, sim)
     sim.fallback_outcome = MethodType(fallback_outcome, sim)
+    sim.maybe_penalty = MethodType(maybe_penalty, sim)
+    sim.end_drive = MethodType(end_drive, sim)
+    sim.record_pat = MethodType(record_pat, sim)
+    sim.record_two_point = MethodType(record_two_point, sim)
     sim.model_action = MethodType(model_action, sim)
     sim.go_play_action = MethodType(go_play_action, sim)
     sim.attempt_fg = MethodType(block_synthetic_special_teams, sim)
@@ -344,6 +383,7 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
         "original_advance_clock": original_advance,
         "original_execute_play": original_execute,
         "original_kickoff": original_kickoff,
+        "original_end_drive": original_end_drive,
         "sampler": sampler,
     }
 
