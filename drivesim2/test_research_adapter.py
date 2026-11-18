@@ -36,7 +36,7 @@ class _FakeSim:
             quarter=quarter, quarter_seconds_remaining=qclock,
             game_seconds_remaining=gameclock, half_seconds_remaining=halfclock,
             half=1, two_minute_warning_used=False, possession="AWAY",
-            home_team="HOME", away_team="AWAY", game_over=False,
+            home_team="HOME", away_team="AWAY", game_over=False, overtime=False,
         )
         self.play_completed = False
         self.period_transition_saw_completed_play = False
