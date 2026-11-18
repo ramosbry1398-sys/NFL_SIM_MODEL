@@ -139,11 +139,11 @@ def special_teams_column_audit(pbp: pd.DataFrame) -> dict[str, list[str]]:
 
 
 class EmpiricalPlaySampler:
-    """Play-level sampler with audited team/league recent/full backoff."""
+    """Indexed play-level sampler with audited team/league recent/full backoff."""
 
     def __init__(self, pbp: pd.DataFrame, season: int, week: int,
                  recent_weeks: int, min_sample: int = 30):
-        self.pbp = pbp.copy()
+        self.pbp = pbp.copy().reset_index(drop=True)
         self.season = int(season)
         self.week = int(week)
         self.recent_weeks = int(recent_weeks)
@@ -151,59 +151,99 @@ class EmpiricalPlaySampler:
         if self.min_sample < 1:
             raise ValueError("min_sample must be >= 1")
         required = {"posteam", "action", "down_bucket", "distance_bucket",
-                    "field_bucket", "yards_gained", "season", "week", "down", "ydstogo", "elapsed_seconds"}
+                    "field_bucket", "yards_gained", "season", "week", "down",
+                    "ydstogo", "elapsed_seconds"}
         missing = required - set(self.pbp.columns)
         if missing:
             raise AdapterGateError(f"sampler missing columns: {sorted(missing)}")
-        self.recent = _recent_mask(self.pbp, self.season, self.week, self.recent_weeks)
+
+        self.pbp["_team_key"] = self.pbp["posteam"].astype(str)
+        self.pbp["_action_key"] = self.pbp["action"].astype(str).str.lower()
+        self.pbp["_down_key"] = self.pbp["down_bucket"].astype(str)
+        self.pbp["_distance_key"] = self.pbp["distance_bucket"].astype(str)
+        self.pbp["_field_key"] = self.pbp["field_bucket"].astype(str)
+        valid = pd.to_numeric(self.pbp["down"], errors="coerce").between(1, 4)
+        valid &= pd.to_numeric(self.pbp["ydstogo"], errors="coerce").gt(0)
+        valid &= self.pbp["_action_key"].isin(["run", "pass", "punt", "field_goal"])
+        self.pbp = self.pbp.loc[valid].reset_index(drop=True)
+
+        recent_mask = _recent_mask(self.pbp, self.season, self.week, self.recent_weeks)
+        self._indices = {}
+        self._build_indices("team_recent", self.pbp.loc[recent_mask],
+                            ["_team_key", "_action_key", "_down_key", "_distance_key", "_field_key"])
+        self._build_indices("team_recent_drop_field", self.pbp.loc[recent_mask],
+                            ["_team_key", "_action_key", "_down_key", "_distance_key"])
+        self._build_indices("team_full", self.pbp,
+                            ["_team_key", "_action_key", "_down_key", "_distance_key", "_field_key"])
+        self._build_indices("team_full_drop_field", self.pbp,
+                            ["_team_key", "_action_key", "_down_key", "_distance_key"])
+        self._build_indices("league_recent", self.pbp.loc[recent_mask],
+                            ["_action_key", "_down_key", "_distance_key", "_field_key"])
+        self._build_indices("league_recent_drop_field", self.pbp.loc[recent_mask],
+                            ["_action_key", "_down_key", "_distance_key"])
+        self._build_indices("league_full", self.pbp,
+                            ["_action_key", "_down_key", "_distance_key", "_field_key"])
+        self._build_indices("league_full_drop_field", self.pbp,
+                            ["_action_key", "_down_key", "_distance_key"])
         self.audit = []
 
-    def _candidates(self, team: str, action: str, down: str,
-                    distance: str, field: str):
-        base = self.pbp["action"].astype(str).str.lower().eq(action)
-        base &= self.pbp["down_bucket"].astype(str).eq(str(down))
-        base &= self.pbp["distance_bucket"].astype(str).eq(str(distance))
-        base &= pd.to_numeric(self.pbp.get("down", pd.Series(index=self.pbp.index, dtype=float)),
-                              errors="coerce").between(1, 4)
-        base &= pd.to_numeric(self.pbp.get("ydstogo", pd.Series(index=self.pbp.index, dtype=float)),
-                              errors="coerce").gt(0)
-        team_mask = self.pbp["posteam"].astype(str).eq(str(team))
-        recent = self.recent
-        return [
-            ("team_recent", team_mask & recent & base & self.pbp["field_bucket"].astype(str).eq(str(field))),
-            ("team_recent_drop_field", team_mask & recent & base),
-            ("team_full", team_mask & base & self.pbp["field_bucket"].astype(str).eq(str(field))),
-            ("team_full_drop_field", team_mask & base),
-            ("league_recent", recent & base & self.pbp["field_bucket"].astype(str).eq(str(field))),
-            ("league_recent_drop_field", recent & base),
-            ("league_full", base & self.pbp["field_bucket"].astype(str).eq(str(field))),
-            ("league_full_drop_field", base),
-        ]
+    def _build_indices(self, source: str, frame: pd.DataFrame, columns: list[str]):
+        index = {}
+        if not frame.empty:
+            for key, positions in frame.groupby(columns, sort=False).indices.items():
+                if not isinstance(key, tuple):
+                    key = (key,)
+                index[key] = frame.index.to_numpy()[positions]
+        self._indices[source] = index
+
+    def _candidate_indices(self, source: str, team: str, action: str,
+                           down: str, distance: str, field: str):
+        team_prefix = (str(team), action, str(down), str(distance))
+        league_prefix = (action, str(down), str(distance))
+        if source.startswith("team_"):
+            if source.endswith("drop_field"):
+                key = team_prefix
+            else:
+                key = team_prefix + (str(field),)
+        else:
+            if source.endswith("drop_field"):
+                key = league_prefix
+            else:
+                key = league_prefix + (str(field),)
+        return self._indices[source].get(key, np.array([], dtype=int))
 
     def sample(self, team: str, action: str, down: str, distance: str,
                field: str, rng: np.random.Generator,
                distance_yards: float, yardline_100: float) -> dict[str, Any]:
         if action not in {"run", "pass"}:
             raise UnsupportedSpecialTeams(f"no empirical {action!r} sampler is installed")
-        self._sample_distance = float(distance_yards)
-        self._sample_yardline = float(yardline_100)
-        for source, mask in self._candidates(team, action, down, distance, field):
-            pool = self.pbp.loc[mask]
-            if len(pool) >= self.min_sample:
-                row = pool.iloc[int(rng.integers(0, len(pool)))].to_dict()
+        for source in ("team_recent", "team_recent_drop_field", "team_full",
+                       "team_full_drop_field", "league_recent",
+                       "league_recent_drop_field", "league_full",
+                       "league_full_drop_field"):
+            indices = self._candidate_indices(source, team, action, down, distance, field)
+            if len(indices) >= self.min_sample:
+                pos = int(indices[int(rng.integers(0, len(indices)))])
+                row = self.pbp.iloc[pos].to_dict()
                 row["_adapter_source"] = source
-                row["_adapter_n"] = int(len(pool))
-                # Historical flags describe the source game, not this simulated state.
-                yards = float(pd.to_numeric(pd.Series([row.get("yards_gained", 0)]),
-                                             errors="coerce").fillna(0).iloc[0])
-                # Engine recomputes these against the post-penalty simulated state.
+                row["_adapter_n"] = int(len(indices))
+                if int(pd.to_numeric(pd.Series([row.get("interception", 0)]),
+                                     errors="coerce").fillna(0).iloc[0]) > 0:
+                    raise UnsupportedSpecialTeams("empirical interception-return model not installed")
+                if int(pd.to_numeric(pd.Series([row.get("fumble_lost", 0)]),
+                                     errors="coerce").fillna(0).iloc[0]) > 0:
+                    raise UnsupportedSpecialTeams("empirical fumble-return model not installed")
+                # Source-game flags are never reused; engine recomputes from simulated state.
                 row["first_down"] = 0
                 row["touchdown"] = 0
                 self.audit.append({"team": team, "action": action, "source": source,
-                                   "n": int(len(pool))})
+                                   "n": int(len(indices))})
                 return row
-        counts = [(name, int(mask.sum())) for name, mask in
-                  self._candidates(team, action, down, distance, field)]
+        counts = [(name, len(self._candidate_indices(name, team, action, down, distance, field)))
+                  for name in ("team_recent", "team_recent_drop_field", "team_full",
+                               "team_full_drop_field", "league_recent",
+                               "league_recent_drop_field", "league_full",
+                               "league_full_drop_field")]
         raise AdapterGateError(
             f"empirical pool below min_sample={self.min_sample}: "
             f"team={team} action={action} bucket={(down, distance, field)} counts={counts}"
@@ -211,36 +251,20 @@ class EmpiricalPlaySampler:
 
     def action_probabilities(self, team: str, down: str, distance: str,
                              field: str) -> tuple[dict[str, float], str, int]:
-        # Action proportions use play counts, not an average of weekly percentages.
-        base = self.pbp["down_bucket"].astype(str).eq(str(down))
-        base &= self.pbp["distance_bucket"].astype(str).eq(str(distance))
-        valid = pd.to_numeric(self.pbp.get("down", pd.Series(index=self.pbp.index, dtype=float)),
-                              errors="coerce").between(1, 4)
-        valid &= pd.to_numeric(self.pbp.get("ydstogo", pd.Series(index=self.pbp.index, dtype=float)),
-                               errors="coerce").gt(0)
-        field_mask = self.pbp["field_bucket"].astype(str).eq(str(field))
-        team_mask = self.pbp["posteam"].astype(str).eq(str(team))
-        tiers = [
-            ("team_recent", team_mask & self.recent & base & valid & field_mask),
-            ("team_recent_drop_field", team_mask & self.recent & base & valid),
-            ("team_full", team_mask & base & valid & field_mask),
-            ("team_full_drop_field", team_mask & base & valid),
-            ("league_recent", self.recent & base & valid & field_mask),
-            ("league_recent_drop_field", self.recent & base & valid),
-            ("league_full", base & valid & field_mask),
-            ("league_full_drop_field", base & valid),
-        ]
-        for source, mask in tiers:
-            rows = self.pbp.loc[mask]
-            rows = rows[rows["action"].astype(str).str.lower().isin(["run", "pass"])]
-            n = len(rows)
-            if n >= self.min_sample:
-                counts = rows["action"].astype(str).str.lower().value_counts()
-                run = int(counts.get("run", 0))
-                pas = int(counts.get("pass", 0))
-                total = run + pas
-                if total:
-                    return {"run": run / total, "pass": pas / total}, source, total
+        tiers = (
+            ("team_recent", "team_recent_drop_field", "team"),
+            ("team_full", "team_full_drop_field", "team"),
+            ("league_recent", "league_recent_drop_field", "league"),
+            ("league_full", "league_full_drop_field", "league"),
+        )
+        for exact_source, relaxed_source, scope in tiers:
+            for source in (exact_source, relaxed_source):
+                run_idx = self._candidate_indices(source, team, "run", down, distance, field)
+                pass_idx = self._candidate_indices(source, team, "pass", down, distance, field)
+                run_n, pass_n = len(run_idx), len(pass_idx)
+                total = run_n + pass_n
+                if total >= self.min_sample and total:
+                    return {"run": run_n / total, "pass": pass_n / total}, source, total
         raise AdapterGateError(
             f"no supported action probabilities team={team} bucket={(down, distance, field)}"
         )
