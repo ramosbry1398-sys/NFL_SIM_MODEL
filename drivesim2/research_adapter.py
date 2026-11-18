@@ -1,0 +1,342 @@
+"""Research-only DriveSim2 adapter utilities. Canonical engine is never modified."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from types import MethodType
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+
+class AdapterGateError(RuntimeError):
+    pass
+
+
+class UnsupportedSpecialTeams(AdapterGateError):
+    pass
+
+
+@dataclass(frozen=True)
+class PregameCutoff:
+    season: int
+    week: int
+    game_date: str | None = None
+
+
+def _week_key(df: pd.DataFrame) -> pd.Series:
+    return pd.to_numeric(df["season"], errors="coerce") * 100 + pd.to_numeric(
+        df["week"], errors="coerce"
+    )
+
+
+def prepare_pregame_frames(
+    pbp: pd.DataFrame,
+    player_games: pd.DataFrame,
+    cutoff: PregameCutoff,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Conservative strict cutoff: exclude the entire target week and all later data."""
+    required_pbp = {
+        "season", "week", "game_id", "game_date", "posteam", "action",
+        "down_bucket", "distance_bucket", "field_bucket", "yards_gained",
+    }
+    required_players = {
+        "season", "week", "team", "player_id", "player_name", "position_clean",
+    }
+    missing_pbp = required_pbp - set(pbp.columns)
+    missing_players = required_players - set(player_games.columns)
+    if missing_pbp or missing_players:
+        raise AdapterGateError(
+            f"missing columns: pbp={sorted(missing_pbp)} players={sorted(missing_players)}"
+        )
+
+    p = pbp.copy()
+    pg = player_games.copy()
+    p["season"] = pd.to_numeric(p["season"], errors="coerce")
+    p["week"] = pd.to_numeric(p["week"], errors="coerce")
+    pg["season"] = pd.to_numeric(pg["season"], errors="coerce")
+    pg["week"] = pd.to_numeric(pg["week"], errors="coerce")
+
+    p = p[(p["season"] < cutoff.season) |
+          ((p["season"] == cutoff.season) & (p["week"] < cutoff.week))].copy()
+    pg = pg[(pg["season"] < cutoff.season) |
+            ((pg["season"] == cutoff.season) & (pg["week"] < cutoff.week))].copy()
+
+    # Additional same-date exclusion is deliberate: archive dates do not contain kickoff times.
+    if cutoff.game_date is not None:
+        target_date = pd.Timestamp(cutoff.game_date).date()
+        p_dates = pd.to_datetime(p["game_date"], errors="coerce").dt.date
+        p = p[p_dates < target_date].copy()
+
+    if not p.empty and ((p["season"] > cutoff.season) |
+                        ((p["season"] == cutoff.season) & (p["week"] >= cutoff.week))).any():
+        raise AdapterGateError("PBP cutoff leakage")
+    if not pg.empty and ((pg["season"] > cutoff.season) |
+                         ((pg["season"] == cutoff.season) & (pg["week"] >= cutoff.week))).any():
+        raise AdapterGateError("player-games cutoff leakage")
+    return p.reset_index(drop=True), pg.reset_index(drop=True)
+
+
+def _recent_mask(df: pd.DataFrame, season: int, week: int, recent_weeks: int) -> pd.Series:
+    if recent_weeks < 1:
+        raise ValueError("recent_weeks must be a positive integer from the validated audit config")
+    keys = _week_key(df)
+    target = season * 100 + week
+    # Week ordinal uses 100 slots per season; recent window is bounded to prior calendar weeks.
+    return keys.ge(target - recent_weeks) & keys.lt(target)
+
+
+def _valid_action_rows(df: pd.DataFrame, action: str) -> pd.DataFrame:
+    x = df[df["action"].astype(str).str.lower().eq(action)].copy()
+    # Missing-down conversion plays are not ordinary scrimmage plays.
+    if "down" in x.columns:
+        x = x[pd.to_numeric(x["down"], errors="coerce").between(1, 4)]
+    if "ydstogo" in x.columns:
+        x = x[pd.to_numeric(x["ydstogo"], errors="coerce").gt(0)]
+    return x
+
+
+class EmpiricalPlaySampler:
+    """Play-level sampler with audited team/league recent/full backoff."""
+
+    def __init__(self, pbp: pd.DataFrame, season: int, week: int,
+                 recent_weeks: int, min_sample: int = 30):
+        self.pbp = pbp.copy()
+        self.season = int(season)
+        self.week = int(week)
+        self.recent_weeks = int(recent_weeks)
+        self.min_sample = int(min_sample)
+        if self.min_sample < 1:
+            raise ValueError("min_sample must be >= 1")
+        required = {"posteam", "action", "down_bucket", "distance_bucket",
+                    "field_bucket", "yards_gained", "season", "week"}
+        missing = required - set(self.pbp.columns)
+        if missing:
+            raise AdapterGateError(f"sampler missing columns: {sorted(missing)}")
+        self.recent = _recent_mask(self.pbp, self.season, self.week, self.recent_weeks)
+        self.audit = []
+
+    def _candidates(self, team: str, action: str, down: str,
+                    distance: str, field: str):
+        base = self.pbp["action"].astype(str).str.lower().eq(action)
+        base &= self.pbp["down_bucket"].astype(str).eq(str(down))
+        base &= self.pbp["distance_bucket"].astype(str).eq(str(distance))
+        base &= pd.to_numeric(self.pbp.get("down", pd.Series(index=self.pbp.index, dtype=float)),
+                              errors="coerce").between(1, 4)
+        base &= pd.to_numeric(self.pbp.get("ydstogo", pd.Series(index=self.pbp.index, dtype=float)),
+                              errors="coerce").gt(0)
+        team_mask = self.pbp["posteam"].astype(str).eq(str(team))
+        recent = self.recent
+        return [
+            ("team_recent", team_mask & recent & base & self.pbp["field_bucket"].astype(str).eq(str(field))),
+            ("team_recent_drop_field", team_mask & recent & base),
+            ("team_full", team_mask & base & self.pbp["field_bucket"].astype(str).eq(str(field))),
+            ("team_full_drop_field", team_mask & base),
+            ("league_recent", recent & base & self.pbp["field_bucket"].astype(str).eq(str(field))),
+            ("league_recent_drop_field", recent & base),
+            ("league_full", base & self.pbp["field_bucket"].astype(str).eq(str(field))),
+            ("league_full_drop_field", base),
+        ]
+
+    def sample(self, team: str, action: str, down: str, distance: str,
+               field: str, rng: np.random.Generator) -> dict[str, Any]:
+        if action not in {"run", "pass"}:
+            raise UnsupportedSpecialTeams(f"no empirical {action!r} sampler is installed")
+        for source, mask in self._candidates(team, action, down, distance, field):
+            pool = self.pbp.loc[mask]
+            if len(pool) >= self.min_sample:
+                row = pool.iloc[int(rng.integers(0, len(pool)))].to_dict()
+                row["_adapter_source"] = source
+                row["_adapter_n"] = int(len(pool))
+                self.audit.append({"team": team, "action": action, "source": source,
+                                   "n": int(len(pool))})
+                return row
+        counts = [(name, int(mask.sum())) for name, mask in
+                  self._candidates(team, action, down, distance, field)]
+        raise AdapterGateError(
+            f"empirical pool below min_sample={self.min_sample}: "
+            f"team={team} action={action} bucket={(down, distance, field)} counts={counts}"
+        )
+
+    def action_probabilities(self, team: str, down: str, distance: str,
+                             field: str) -> tuple[dict[str, float], str, int]:
+        # Action proportions use play counts, not an average of weekly percentages.
+        base = self.pbp["down_bucket"].astype(str).eq(str(down))
+        base &= self.pbp["distance_bucket"].astype(str).eq(str(distance))
+        valid = pd.to_numeric(self.pbp.get("down", pd.Series(index=self.pbp.index, dtype=float)),
+                              errors="coerce").between(1, 4)
+        valid &= pd.to_numeric(self.pbp.get("ydstogo", pd.Series(index=self.pbp.index, dtype=float)),
+                               errors="coerce").gt(0)
+        field_mask = self.pbp["field_bucket"].astype(str).eq(str(field))
+        team_mask = self.pbp["posteam"].astype(str).eq(str(team))
+        tiers = [
+            ("team_recent", team_mask & self.recent & base & valid & field_mask),
+            ("team_recent_drop_field", team_mask & self.recent & base & valid),
+            ("team_full", team_mask & base & valid & field_mask),
+            ("team_full_drop_field", team_mask & base & valid),
+            ("league_recent", self.recent & base & valid & field_mask),
+            ("league_recent_drop_field", self.recent & base & valid),
+            ("league_full", base & valid & field_mask),
+            ("league_full_drop_field", base & valid),
+        ]
+        for source, mask in tiers:
+            rows = self.pbp.loc[mask]
+            rows = rows[rows["action"].astype(str).str.lower().isin(["run", "pass"])]
+            n = len(rows)
+            if n >= self.min_sample:
+                counts = rows["action"].astype(str).str.lower().value_counts()
+                run = int(counts.get("run", 0))
+                pas = int(counts.get("pass", 0))
+                total = run + pas
+                if total:
+                    return {"run": run / total, "pass": pas / total}, source, total
+        raise AdapterGateError(
+            f"no supported action probabilities team={team} bucket={(down, distance, field)}"
+        )
+
+
+def install_clock_and_empirical_play_adapter(sim, engine_module,
+                                              sampler: EmpiricalPlaySampler):
+    """Attach instance-only behavior; caller must still gate special teams."""
+    original_advance = sim.advance_clock
+    original_execute = sim.execute_play
+    original_kickoff = sim.kickoff
+
+    sim._adapter_pending_period_end = False
+    sim._adapter_clock_audit = []
+
+    def advance_clock(self, seconds, stoppage=False):
+        state = self.state
+        seconds = int(max(0, seconds))
+        before = int(state.quarter_seconds_remaining)
+        consumed = min(seconds, before)
+        state.quarter_seconds_remaining = max(0, before - consumed)
+        state.half_seconds_remaining = max(0, state.half_seconds_remaining - consumed)
+        state.game_seconds_remaining = max(0, state.game_seconds_remaining - consumed)
+        if state.quarter_seconds_remaining == 0 and before > 0:
+            self._adapter_pending_period_end = True
+            self._adapter_clock_audit.append({
+                "quarter": int(state.quarter), "requested_seconds": seconds,
+                "consumed_seconds": consumed, "discarded_after_period_zero": max(0, seconds-consumed)
+            })
+        if state.half in (1, 2) and state.half_seconds_remaining <= 120:
+            state.two_minute_warning_used = True
+
+    def execute_play(self):
+        try:
+            return original_execute()
+        finally:
+            # Resolve the live play, score, turnover, and PAT before changing periods.
+            if self._adapter_pending_period_end:
+                self._adapter_pending_period_end = False
+                self.end_quarter()
+
+    def kickoff(self, receiving_team):
+        # NFL game clock does not run during a kickoff.
+        state = self.state
+        state.possession = receiving_team
+        state.defense = state.home_team if receiving_team == state.away_team else state.away_team
+        self.start_drive(start_yardline=engine_module.RULES["touchback_start_yardline"])
+
+    def sample_outcome(self, action):
+        state = self.state
+        return sampler.sample(
+            team=state.possession,
+            action=str(action).lower(),
+            down=engine_module.bucket_down(state.down),
+            distance=engine_module.bucket_distance(state.distance),
+            field=engine_module.bucket_field(state.yardline_100),
+            rng=self.rng,
+        )
+
+    def fallback_outcome(self, action):
+        raise AdapterGateError(f"synthetic fallback blocked for action={action}")
+
+    def model_action(self):
+        state = self.state
+        probs, source, n = sampler.action_probabilities(
+            state.possession,
+            engine_module.bucket_down(state.down),
+            engine_module.bucket_distance(state.distance),
+            engine_module.bucket_field(state.yardline_100),
+        )
+        self._adapter_last_action_source = {"source": source, "n": n}
+        if state.down == 4:
+            # Preserve existing field-goal/punt/decision policy; the go decision
+            # below is team-specific rather than the engine's hardcoded 50/50.
+            if state.yardline_100 >= 60 and state.distance > 3:
+                return "punt"
+            if state.yardline_100 <= 45 and state.distance > 4:
+                return "field_goal"
+            return "go"
+        weights = np.array([probs["run"], probs["pass"]], dtype=float)
+        hurry = engine_module.clock_hurry_factor(state) * engine_module.score_hurry_factor(state)
+        if hurry > 1.15:
+            weights[1] *= hurry
+        if state.yardline_100 <= 10:
+            weights[0] *= 1.15
+        if state.down == 3 and state.distance >= 8:
+            weights[1] *= 1.2
+        weights /= weights.sum()
+        return self.rng.choice(["run", "pass"], p=weights)
+
+    def go_play_action(self):
+        state = self.state
+        probs, source, n = sampler.action_probabilities(
+            state.possession,
+            engine_module.bucket_down(state.down),
+            engine_module.bucket_distance(state.distance),
+            engine_module.bucket_field(state.yardline_100),
+        )
+        self._adapter_last_go_source = {"source": source, "n": n}
+        return self.rng.choice(["run", "pass"], p=[probs["run"], probs["pass"]])
+
+    def block_synthetic_special_teams(self, *args, **kwargs):
+        raise UnsupportedSpecialTeams(
+            "full-game simulation blocked: empirical FG/punt/kickoff/PAT adapter not installed"
+        )
+
+    sim.advance_clock = MethodType(advance_clock, sim)
+    sim.execute_play = MethodType(execute_play, sim)
+    sim.kickoff = MethodType(kickoff, sim)
+    sim.sample_outcome = MethodType(sample_outcome, sim)
+    sim.fallback_outcome = MethodType(fallback_outcome, sim)
+    sim.model_action = MethodType(model_action, sim)
+    sim.go_play_action = MethodType(go_play_action, sim)
+    sim.attempt_fg = MethodType(block_synthetic_special_teams, sim)
+    sim.execute_punt = MethodType(block_synthetic_special_teams, sim)
+    sim.execute_punt_block = MethodType(block_synthetic_special_teams, sim)
+    return {
+        "original_advance_clock": original_advance,
+        "original_execute_play": original_execute,
+        "original_kickoff": original_kickoff,
+        "sampler": sampler,
+    }
+
+
+def build_pregame_simulator(engine_module, home_team: str, away_team: str,
+                            player_games_pregame: pd.DataFrame, season: int,
+                            seed: int = 1, **kwargs):
+    """Build rosters from strict pregame rows, then restore engine module globals."""
+    required = {"team", "season", "week", "player_id", "player_name", "position_clean"}
+    missing = required - set(player_games_pregame.columns)
+    if missing:
+        raise AdapterGateError(f"roster frame missing columns: {sorted(missing)}")
+    old_players = engine_module.players_df
+    old_builder = engine_module.build_roster
+    try:
+        engine_module.players_df = player_games_pregame.copy()
+        engine_module.build_roster = lambda team, season=2025: old_builder(team, season=int(season))
+        # Constructor calls build_roster(team) with default 2025. Bind target season explicitly.
+        engine_module.build_roster = lambda team, season=2025: old_builder(team, season=int(globals_season))
+        globals_season = int(season)
+        sim = engine_module.DriveSim2(home_team, away_team, seed=seed, **kwargs)
+    finally:
+        engine_module.players_df = old_players
+        engine_module.build_roster = old_builder
+    for team in (home_team, away_team):
+        roster = sim.rosters.get(team)
+        if not isinstance(roster, dict) or roster.get("players", pd.DataFrame()).empty or roster.get("qb_id") is None:
+            raise AdapterGateError(f"missing usable roster/QB for {team}")
+    return sim
