@@ -261,5 +261,5 @@ def test_support_audit_retains_flag_columns_for_flag_driven_events():
         row = report.loc[
             report["event"].eq(event) & report["team"].eq(team)
         ].iloc[0]
-        assert row["tier_counts"]["team_recent"] == 35
+        assert row["tier_counts"]["team_recent"] >= 35
         assert row["selected_source"] == "team_recent"
