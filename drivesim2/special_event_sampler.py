@@ -94,6 +94,61 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
+
+def audit_event_outcomes(raw_pbp: pd.DataFrame) -> dict[str, Any]:
+    """Profile raw event rows without imposing a recent-window or target-game cutoff.
+
+    This is a schema/coverage audit only. It never samples or executes events.
+    """
+    report: dict[str, Any] = {"rows": int(len(raw_pbp)), "events": {}}
+    for event, spec in _EVENT_SPECS.items():
+        missing = {"play_type", spec["team_col"], *spec["required"]} - set(raw_pbp.columns)
+        if missing:
+            report["events"][event] = {
+                "schema_ready": False, "missing_columns": sorted(missing)
+            }
+            continue
+        mask = spec["mask"](raw_pbp).fillna(False)
+        rows = raw_pbp.loc[mask].copy()
+        if spec["nonnull"]:
+            complete = rows.dropna(subset=list(spec["nonnull"]))
+        else:
+            complete = rows
+        outcomes: dict[str, Any] = {}
+        for column in spec["outcomes"]:
+            if column not in rows:
+                continue
+            series = rows[column]
+            item: dict[str, Any] = {
+                "non_null": int(series.notna().sum()),
+                "non_null_rate": float(series.notna().mean()) if len(rows) else 0.0,
+                "examples": series.dropna().astype(str).drop_duplicates().head(10).tolist(),
+            }
+            if pd.api.types.is_numeric_dtype(series):
+                numeric = pd.to_numeric(series, errors="coerce").dropna()
+                if len(numeric):
+                    item["numeric_summary"] = {
+                        "min": float(numeric.min()),
+                        "median": float(numeric.median()),
+                        "p90": float(numeric.quantile(0.90)),
+                        "max": float(numeric.max()),
+                    }
+            else:
+                counts = series.dropna().astype(str).value_counts().head(20)
+                if len(counts):
+                    item["value_counts"] = {str(k): int(v) for k, v in counts.items()}
+            outcomes[column] = item
+        team_counts = rows[spec["team_col"]].dropna().astype(str).value_counts()
+        report["events"][event] = {
+            "schema_ready": True,
+            "event_rows": int(len(rows)),
+            "complete_required_rows": int(len(complete)),
+            "team_field": spec["team_col"],
+            "team_counts": {str(k): int(v) for k, v in team_counts.items()},
+            "outcomes": outcomes,
+        }
+    return report
+
 class EmpiricalEventSampler:
     """Samples event rows with pregame cutoff and auditable team/league backoff.
 
