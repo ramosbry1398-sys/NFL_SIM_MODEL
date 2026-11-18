@@ -7,11 +7,15 @@ on:
     paths:
       - "drivesim2/research_adapter.py"
       - "drivesim2/test_research_adapter.py"
+      - "drivesim2/special_event_sampler.py"
+      - "drivesim2/test_special_event_sampler.py"
       - ".github/workflows/drivesim2-adapter-tests.yml"
   pull_request:
     paths:
       - "drivesim2/research_adapter.py"
       - "drivesim2/test_research_adapter.py"
+      - "drivesim2/special_event_sampler.py"
+      - "drivesim2/test_special_event_sampler.py"
 
 jobs:
   adapter-unit-tests:
