@@ -1,76 +1,119 @@
-"""Research-only empirical special-event sampler.
+"""Research-only empirical special-event sampler for raw nflverse PBP.
 
-Samples observed raw nflverse PBP event rows. It does not patch the canonical
-engine or claim that event rows are ready to execute; callers must apply NFL
-rules/state transitions and validate event semantics separately.
+Event rows are sampled intact; this module does not execute NFL rules or patch
+the canonical engine. Event execution remains gated until callers validate
+field semantics, penalty enforcement, return logic, and scoring transitions.
 """
 from __future__ import annotations
-from typing import Any
+from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
 
 class EventSamplerError(RuntimeError):
-    """Raised when an empirical event pool is unsupported or undersized."""
+    """Raised when an event schema or empirical pool is unsupported."""
 
 
-_EVENT_SPECS = {
+def _flag(frame: pd.DataFrame, column: str) -> pd.Series:
+    if column not in frame:
+        return pd.Series(False, index=frame.index)
+    return pd.to_numeric(frame[column], errors="coerce").fillna(0).eq(1)
+
+
+def _play_type(frame: pd.DataFrame, value: str) -> pd.Series:
+    if "play_type" not in frame:
+        return pd.Series(False, index=frame.index)
+    return frame["play_type"].astype("string").str.lower().eq(value)
+
+
+_EVENT_SPECS: dict[str, dict[str, Any]] = {
     "field_goal": {
-        "mask": lambda d: (d["play_type"].astype(str).eq("field_goal") |
-            pd.to_numeric(d["field_goal_attempt"], errors="coerce").fillna(0).eq(1)),
-        "team_col": "posteam", "required": ("field_goal_result", "kick_distance"),
+        "mask": lambda d: _flag(d, "field_goal_attempt") | _play_type(d, "field_goal"),
+        "team_col": "posteam",
+        "required": ("field_goal_result", "kick_distance"),
+        "nonnull": ("field_goal_result", "kick_distance"),
+        "outcomes": ("field_goal_result", "kick_distance"),
     },
     "punt": {
-        "mask": lambda d: (d["play_type"].astype(str).eq("punt") |
-            pd.to_numeric(d["punt_attempt"], errors="coerce").fillna(0).eq(1)),
-        "team_col": "posteam", "required": ("punt_blocked", "kick_distance", "return_yards"),
+        "mask": lambda d: _flag(d, "punt_attempt") | _play_type(d, "punt"),
+        "team_col": "posteam",
+        "required": ("punt_blocked", "kick_distance"),
+        "nonnull": ("kick_distance",),
+        "outcomes": ("punt_blocked", "kick_distance", "punt_inside_twenty",
+                     "punt_in_endzone", "punt_out_of_bounds", "punt_downed",
+                     "punt_fair_catch", "return_yards"),
     },
     "kickoff": {
-        "mask": lambda d: (d["play_type"].astype(str).eq("kickoff") |
-            pd.to_numeric(d["kickoff_attempt"], errors="coerce").fillna(0).eq(1)),
-        "team_col": "posteam", "required": ("kick_distance",),
+        "mask": lambda d: _flag(d, "kickoff_attempt") | _play_type(d, "kickoff"),
+        "team_col": "posteam",
+        "required": ("kick_distance",),
+        "nonnull": ("kick_distance",),
+        "outcomes": ("kick_distance", "kickoff_returner_player_id",
+                     "kickoff_return_yards", "kickoff_touchback",
+                     "kickoff_in_endzone", "kickoff_out_of_bounds",
+                     "kickoff_downed", "kickoff_fair_catch"),
     },
     "extra_point": {
-        "mask": lambda d: (d["play_type"].astype(str).eq("extra_point") |
-            pd.to_numeric(d["extra_point_attempt"], errors="coerce").fillna(0).eq(1)),
-        "team_col": "posteam", "required": ("extra_point_result",),
+        "mask": lambda d: _flag(d, "extra_point_attempt") | _play_type(d, "extra_point"),
+        "team_col": "posteam",
+        "required": ("extra_point_result",),
+        "nonnull": ("extra_point_result",),
+        "outcomes": ("extra_point_result",),
     },
     "two_point": {
-        "mask": lambda d: pd.to_numeric(d["two_point_attempt"], errors="coerce").fillna(0).eq(1),
-        "team_col": "posteam", "required": ("two_point_conv_result",),
+        "mask": lambda d: _flag(d, "two_point_attempt"),
+        "team_col": "posteam",
+        "required": ("two_point_conv_result",),
+        "nonnull": ("two_point_conv_result",),
+        "outcomes": ("two_point_conv_result",),
     },
     "penalty": {
-        "mask": lambda d: pd.to_numeric(d["penalty"], errors="coerce").fillna(0).eq(1),
-        "team_col": "penalty_team", "required": ("penalty_type", "penalty_yards", "penalty_team"),
+        "mask": lambda d: _flag(d, "penalty"),
+        "team_col": "penalty_team",
+        "required": ("penalty_type", "penalty_yards", "penalty_team"),
+        "nonnull": ("penalty_type", "penalty_team"),
+        "outcomes": ("penalty_type", "penalty_yards", "penalty_team",
+                     "penalty_declined", "penalty_offsetting", "penalty_no_play",
+                     "penalty_first_down"),
     },
     "interception": {
-        "mask": lambda d: pd.to_numeric(d["interception"], errors="coerce").fillna(0).eq(1),
-        "team_col": "defteam", "required": ("interception_player_id",),
+        "mask": lambda d: _flag(d, "interception"),
+        "team_col": "posteam",
+        "required": ("interception_player_id",),
+        "nonnull": (),
+        "outcomes": ("interception_player_id", "return_yards"),
     },
     "fumble_lost": {
-        "mask": lambda d: pd.to_numeric(d["fumble_lost"], errors="coerce").fillna(0).eq(1),
-        "team_col": "fumble_recovery_1_team", "required": ("fumble_recovery_1_team",),
+        "mask": lambda d: _flag(d, "fumble_lost"),
+        "team_col": "posteam",
+        "required": ("fumble_recovery_1_team", "fumble_recovery_1_yards"),
+        "nonnull": ("fumble_recovery_1_team",),
+        "outcomes": ("fumble_recovery_1_team", "fumble_recovery_1_yards",
+                     "return_yards"),
     },
 }
 
 
 class EmpiricalEventSampler:
-    """Team/recent/full empirical event-row sampler with strict pregame cutoff."""
+    """Samples event rows with pregame cutoff and auditable team/league backoff.
+
+    The team key is the offense responsible for the event (posteam), except
+    penalties, which are conditioned on the penalized team (penalty_team).
+    """
 
     def __init__(self, raw_pbp: pd.DataFrame, season: int, week: int,
-                 recent_weeks: int, min_sample: int = 10,
+                 recent_weeks: int, min_sample: int = 30,
                  game_date: str | None = None):
         if recent_weeks < 1 or min_sample < 1:
             raise ValueError("recent_weeks and min_sample must be positive")
-        required = {"season", "week", "game_date"}
-        missing = required - set(raw_pbp.columns)
+        missing = {"season", "week", "game_date"} - set(raw_pbp.columns)
         if missing:
             raise EventSamplerError(f"raw PBP missing cutoff columns: {sorted(missing)}")
         frame = raw_pbp.copy()
         frame["season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["week"] = pd.to_numeric(frame["week"], errors="coerce")
-        keys = frame["season"] * 100 + frame["week"]
-        frame = frame.loc[keys.lt(int(season) * 100 + int(week))].copy()
+        week_key = frame["season"] * 100 + frame["week"]
+        frame = frame.loc[week_key.lt(int(season) * 100 + int(week))].copy()
         if game_date is not None:
             dates = pd.to_datetime(frame["game_date"], errors="coerce").dt.date
             frame = frame.loc[dates < pd.Timestamp(game_date).date()].copy()
@@ -79,42 +122,60 @@ class EmpiricalEventSampler:
         self.season, self.week = int(season), int(week)
         self.recent_weeks, self.min_sample = int(recent_weeks), int(min_sample)
         self.frame = frame.reset_index(drop=True)
-        week_keys = self.frame["season"] * 100 + self.frame["week"]
-        prior = np.sort(week_keys.dropna().unique())
-        self.frame["_event_recent"] = week_keys.isin(set(prior[-self.recent_weeks:])).to_numpy()
+        keys = self.frame["season"] * 100 + self.frame["week"]
+        distinct = np.sort(keys.dropna().unique())
+        self.frame["_event_recent"] = keys.isin(set(distinct[-self.recent_weeks:])).to_numpy()
         self.audit: list[dict[str, Any]] = []
 
-    def coverage(self) -> dict[str, Any]:
-        report = {}
-        for event, spec in _EVENT_SPECS.items():
-            required = set(spec["required"]) | {"play_type", spec["team_col"]}
-            present = required.intersection(self.frame.columns)
-            if "play_type" not in self.frame or not set(spec["required"]).issubset(self.frame.columns):
-                n = 0
-            else:
-                n = int(spec["mask"](self.frame).fillna(False).sum())
-            report[event] = {
-                "rows": n, "team_field_available": spec["team_col"] in self.frame,
-                "required_fields_available": sorted(set(spec["required"]).intersection(self.frame.columns)),
-                "required_fields_missing": sorted(set(spec["required"]) - set(self.frame.columns)),
-            }
-        return report
-
-    def sample(self, event: str, team: str, rng: np.random.Generator) -> dict[str, Any]:
+    def _event_frame(self, event: str) -> pd.DataFrame:
         if event not in _EVENT_SPECS:
             raise EventSamplerError(f"unknown empirical event: {event}")
         spec = _EVENT_SPECS[event]
-        needed = {"play_type", spec["team_col"], *spec["required"]}
-        missing = needed - set(self.frame.columns)
+        missing = {"play_type", spec["team_col"], *spec["required"]} - set(self.frame.columns)
         if missing:
-            raise EventSamplerError(f"{event} event schema incomplete; missing columns={sorted(missing)}")
-        candidates = self.frame.loc[spec["mask"](self.frame).fillna(False)].dropna(
-            subset=list(spec["required"])
-        ).copy()
+            raise EventSamplerError(
+                f"{event} event schema incomplete; missing columns={sorted(missing)}"
+            )
+        mask = spec["mask"](self.frame).fillna(False)
+        rows = self.frame.loc[mask].copy()
+        # Keep null optional result fields: null can encode a valid no-return/no-flag state.
+        if spec["nonnull"]:
+            rows = rows.dropna(subset=list(spec["nonnull"]))
+        return rows
+
+    def coverage(self) -> dict[str, Any]:
+        report: dict[str, Any] = {}
+        for event, spec in _EVENT_SPECS.items():
+            missing = {"play_type", spec["team_col"], *spec["required"]} - set(self.frame.columns)
+            if missing:
+                report[event] = {"schema_ready": False, "missing_columns": sorted(missing)}
+                continue
+            rows = self._event_frame(event)
+            outcome_fields = [c for c in spec["outcomes"] if c in rows.columns]
+            report[event] = {
+                "schema_ready": True,
+                "event_rows": int(len(rows)),
+                "team_count": int(rows[spec["team_col"]].nunique(dropna=True)),
+                "outcome_fields": {
+                    c: {
+                        "non_null": int(rows[c].notna().sum()),
+                        "non_null_rate": float(rows[c].notna().mean()) if len(rows) else 0.0,
+                        "examples": rows[c].dropna().astype(str).drop_duplicates().head(8).tolist(),
+                    } for c in outcome_fields
+                },
+            }
+        return report
+
+    def sample(self, event: str, team: str,
+               rng: np.random.Generator) -> dict[str, Any]:
+        spec = _EVENT_SPECS.get(event)
+        if spec is None:
+            raise EventSamplerError(f"unknown empirical event: {event}")
+        candidates = self._event_frame(event)
         candidates["_event_team"] = candidates[spec["team_col"]].astype("string")
         tiers = (("team_recent", True, True), ("team_full", True, False),
                  ("league_recent", False, True), ("league_full", False, False))
-        counts = {}
+        counts: dict[str, int] = {}
         for source, team_only, recent_only in tiers:
             pool = candidates
             if team_only:
@@ -126,10 +187,10 @@ class EmpiricalEventSampler:
                 row = pool.iloc[int(rng.integers(0, len(pool)))].drop(
                     labels=["_event_team", "_event_recent"], errors="ignore"
                 ).to_dict()
-                self.audit.append({"event": event, "team": str(team),
-                                   "source": source, "n": int(len(pool))})
-                return {"event": event, "team": str(team), "source": source,
-                        "n": int(len(pool)), "row": row}
+                audit = {"event": event, "team": str(team),
+                         "source": source, "n": int(len(pool))}
+                self.audit.append(audit)
+                return {**audit, "row": row}
         raise EventSamplerError(
             f"empirical {event} pool below min_sample={self.min_sample}; "
             f"team={team}; tier_counts={counts}"
