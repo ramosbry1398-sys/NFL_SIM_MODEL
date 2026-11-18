@@ -224,6 +224,34 @@ class EmpiricalEventSampler:
             }
         return report
 
+    def support(self, event: str, team: str) -> dict[str, Any]:
+        """Return cutoff-specific backoff counts without drawing an event row."""
+        spec = _EVENT_SPECS.get(event)
+        if spec is None:
+            raise EventSamplerError(f"unknown empirical event: {event}")
+        candidates = self._event_frame(event)
+        team_values = candidates[spec["team_col"]].astype("string")
+        team_rows = candidates.loc[team_values.eq(str(team))]
+        recent = candidates["_event_recent"]
+        team_recent = team_rows.loc[team_rows["_event_recent"]]
+        league_recent = candidates.loc[recent]
+        counts = {
+            "team_recent": int(len(team_recent)),
+            "team_full": int(len(team_rows)),
+            "league_recent": int(len(league_recent)),
+            "league_full": int(len(candidates)),
+        }
+        selected = next((name for name in
+                         ("team_recent", "team_full", "league_recent", "league_full")
+                         if counts[name] >= self.min_sample), None)
+        return {
+            "event": event, "team": str(team), "min_sample": self.min_sample,
+            "event_rows_after_cutoff": int(len(candidates)),
+            "team_rows_after_cutoff": int(len(team_rows)),
+            "tier_counts": counts, "selected_source": selected,
+            "supported": selected is not None,
+        }
+
     def sample(self, event: str, team: str,
                rng: np.random.Generator) -> dict[str, Any]:
         spec = _EVENT_SPECS.get(event)
