@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip numpy pandas pytest
+        run: python -m pip install --upgrade pip numpy pandas joblib pytest
       - name: Run isolated adapter tests
         working-directory: drivesim2
         run: python -m pytest -q test_research_adapter.py
