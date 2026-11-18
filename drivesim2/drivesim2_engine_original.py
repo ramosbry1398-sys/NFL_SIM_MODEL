@@ -92,6 +92,10 @@ def score_hurry_factor(state):
 def is_two_minute_warning(state):
     return state.half in (1, 2) and state.half_seconds_remaining <= 120 and (not state.two_minute_warning_used)
 def build_roster(team, season=2025):
+    # Standalone mode must work before research assets are injected.
+    required = {'team', 'season', 'player_id', 'player_name', 'position_clean'}
+    if players_df.empty or not required.issubset(players_df.columns):
+        return []
     d = players_df[(players_df['team'] == team) & (players_df['season'] <= season)].copy()
     if d.empty:
         return []
