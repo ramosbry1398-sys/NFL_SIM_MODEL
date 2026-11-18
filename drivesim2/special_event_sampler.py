@@ -28,6 +28,7 @@ def _play_type(frame: pd.DataFrame, value: str) -> pd.Series:
 
 _EVENT_SPECS: dict[str, dict[str, Any]] = {
     "field_goal": {
+        "mask_columns": ("field_goal_attempt",),
         "mask": lambda d: _flag(d, "field_goal_attempt") | _play_type(d, "field_goal"),
         "team_col": "posteam",
         "required": ("field_goal_result", "kick_distance"),
@@ -35,6 +36,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
         "outcomes": ("field_goal_result", "kick_distance"),
     },
     "punt": {
+        "mask_columns": ("punt_attempt",),
         "mask": lambda d: _flag(d, "punt_attempt") | _play_type(d, "punt"),
         "team_col": "posteam",
         "required": ("punt_blocked", "kick_distance"),
@@ -44,6 +46,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
                      "punt_fair_catch", "return_yards"),
     },
     "kickoff": {
+        "mask_columns": ("kickoff_attempt",),
         "mask": lambda d: _flag(d, "kickoff_attempt") | _play_type(d, "kickoff"),
         "team_col": "posteam",
         "required": ("kick_distance",),
@@ -54,6 +57,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
                      "kickoff_downed", "kickoff_fair_catch"),
     },
     "extra_point": {
+        "mask_columns": ("extra_point_attempt",),
         "mask": lambda d: _flag(d, "extra_point_attempt") | _play_type(d, "extra_point"),
         "team_col": "posteam",
         "required": ("extra_point_result",),
@@ -61,6 +65,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
         "outcomes": ("extra_point_result",),
     },
     "two_point": {
+        "mask_columns": ("two_point_attempt",),
         "mask": lambda d: _flag(d, "two_point_attempt"),
         "team_col": "posteam",
         "required": ("two_point_conv_result",),
@@ -68,6 +73,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
         "outcomes": ("two_point_conv_result",),
     },
     "penalty": {
+        "mask_columns": ("penalty",),
         "mask": lambda d: _flag(d, "penalty"),
         "team_col": "penalty_team",
         "required": ("penalty_type", "penalty_yards", "penalty_team"),
@@ -77,6 +83,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
                      "penalty_first_down"),
     },
     "interception": {
+        "mask_columns": ("interception",),
         "mask": lambda d: _flag(d, "interception"),
         "team_col": "posteam",
         "required": ("interception_player_id",),
@@ -84,6 +91,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
         "outcomes": ("interception_player_id", "return_yards"),
     },
     "fumble_lost": {
+        "mask_columns": ("fumble_lost",),
         "mask": lambda d: _flag(d, "fumble_lost"),
         "team_col": "posteam",
         "required": ("fumble_recovery_1_team", "fumble_recovery_1_yards"),
@@ -102,7 +110,8 @@ def audit_event_outcomes(raw_pbp: pd.DataFrame) -> dict[str, Any]:
     """
     report: dict[str, Any] = {"rows": int(len(raw_pbp)), "events": {}}
     for event, spec in _EVENT_SPECS.items():
-        missing = {"play_type", spec["team_col"], *spec["required"]} - set(raw_pbp.columns)
+        missing = {"play_type", spec["team_col"], *spec["required"],
+                   *spec["mask_columns"]} - set(raw_pbp.columns)
         if missing:
             report["events"][event] = {
                 "schema_ready": False, "missing_columns": sorted(missing)
@@ -189,7 +198,8 @@ class EmpiricalEventSampler:
         if event not in _EVENT_SPECS:
             raise EventSamplerError(f"unknown empirical event: {event}")
         spec = _EVENT_SPECS[event]
-        missing = {"play_type", spec["team_col"], *spec["required"]} - set(self.frame.columns)
+        missing = {"play_type", spec["team_col"], *spec["required"],
+                   *spec["mask_columns"]} - set(self.frame.columns)
         if missing:
             raise EventSamplerError(
                 f"{event} event schema incomplete; missing columns={sorted(missing)}"
@@ -311,6 +321,7 @@ def audit_event_support(raw_pbp: pd.DataFrame, target_games: pd.DataFrame,
         spec = _EVENT_SPECS[event]
         needed.add(spec["team_col"])
         needed.update(spec["required"])
+        needed.update(spec["mask_columns"])
     missing_raw = needed - set(raw_pbp.columns)
     if missing_raw:
         raise EventSamplerError(
