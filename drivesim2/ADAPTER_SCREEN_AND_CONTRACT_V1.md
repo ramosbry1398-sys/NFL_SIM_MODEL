@@ -94,3 +94,23 @@ The cutoff must be strict. Exclude same-date PBP games unless actual kickoff tim
 - Audit logs contain no unreported source fallback.
 
 No 500-game batch may start until all gates pass and the user explicitly authorizes it.
+
+
+## Implementation progress — 2026-11-18
+
+Research-only files added:
+- `drivesim2/research_adapter.py`
+- `drivesim2/test_research_adapter.py`
+- `.github/workflows/drivesim2-adapter-tests.yml`
+
+Automated test result for adapter commit `ec69ddcb4952bccb611db71017fde23337d28fb1`: **6 passed**. CI validates strict pregame filtering, same-date PBP exclusion, empirical elapsed-clock construction, play-level sampling, conversion-row exclusion, fail-closed sparse pools, period-end clock capping, post-play quarter transition, halftime possession reset, and kickoff gating.
+
+The sampler now pre-indexes its empirical pools instead of repeatedly scanning the full PBP table on every simulated snap. Recent windows are based on the last N distinct pregame season/week values; `recent_weeks` remains a required explicit parameter and must be set from the validated audit configuration.
+
+The clock adapter caps elapsed time at the current period boundary, records discarded excess time, and defers `end_quarter()` until the wrapped `execute_play()` has returned. The live play's score, possession change, and PAT branch therefore resolve before halftime/period transition.
+
+The adapter currently blocks unsupported event paths rather than substituting synthetic outcomes: kickoff/returns, field goals, punts, PATs, two-point conversions, penalties, interception returns, and fumble returns. This is intentional. A full-game run is not yet supported and must fail closed until these empirical event models are added.
+
+Historical `first_down` and `touchdown` labels are zeroed on sampled rows so the engine derives them from the simulated state and yardage. Player touchdown attribution still requires a separate verified correction before box-score validation.
+
+Canonical engine blob remains `f4c562654c4b4c2e8183ecefef001e36c6bb1e46`; no canonical engine edits, production changes, or simulations have been made.
