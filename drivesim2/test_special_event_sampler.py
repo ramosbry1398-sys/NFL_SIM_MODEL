@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from special_event_sampler import (\n    EmpiricalEventSampler, EventSamplerError, audit_event_outcomes, audit_event_support\n)
+from special_event_sampler import EmpiricalEventSampler, EventSamplerError, audit_event_outcomes, audit_event_support
 
 
 def _raw_events():
