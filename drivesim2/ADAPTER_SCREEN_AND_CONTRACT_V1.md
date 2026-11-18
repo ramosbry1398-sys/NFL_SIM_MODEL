@@ -114,3 +114,16 @@ The adapter currently blocks unsupported event paths rather than substituting sy
 Historical `first_down` and `touchdown` labels are zeroed on sampled rows so the engine derives them from the simulated state and yardage. Player touchdown attribution still requires a separate verified correction before box-score validation.
 
 Canonical engine blob remains `f4c562654c4b4c2e8183ecefef001e36c6bb1e46`; no canonical engine edits, production changes, or simulations have been made.
+
+
+### Latest verification — commit `398913c8ae82c40259c738f46e1583753b2f2c64`
+
+- Research adapter CI: **11 passed in 0.55s**.
+- Canonical engine gate: **success**.
+- Integration tests execute the real canonical engine's `execute_play()` across Q1, halftime, and Q3 boundaries. They verify the play log remains in the period where the play began, the period clock is capped at zero, excess play duration is not carried into the next quarter, and halftime possession changes only after play resolution.
+- Roster integration test confirms the target season is explicitly bound rather than accidentally using the engine's 2025 default.
+- TD attribution now follows the simulated scoring event and the players selected for the simulated play, not the source PBP touchdown flag.
+
+Elapsed-clock values are derived from the difference between successive snap clocks where observable; same-clock/terminal rows use a five-second lower-bound estimate, and period-crossing rows use the remaining period clock. This is an explicit approximation that must be included in the model validation report.
+
+The branch remains research-only. The engine source hash is unchanged. Full-game simulation remains blocked because special teams, penalty, and turnover-return outcome models are not yet implemented.
