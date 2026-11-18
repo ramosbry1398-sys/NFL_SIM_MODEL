@@ -11,7 +11,7 @@ import py_compile
 import sys
 from pathlib import Path
 
-ENGINE = Path(__file__).with_name("drivesim2_engine_original.py")
+ENGINE = Path(__file__).with_name("drivesim2_engine.py")
 
 
 def load_engine():
