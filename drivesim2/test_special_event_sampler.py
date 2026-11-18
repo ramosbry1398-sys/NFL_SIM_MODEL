@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from special_event_sampler import EmpiricalEventSampler, EventSamplerError, audit_event_outcomes
+from special_event_sampler import (EmpiricalEventSampler, EventSamplerError,\n                                    audit_event_outcomes, audit_event_support)
 
 
 def _raw_events():
@@ -180,3 +180,20 @@ def test_support_reports_cutoff_specific_backoff_counts_without_sampling():
     assert report["selected_source"] == "team_recent"
     assert report["supported"] is True
     assert sampler.audit == []
+
+
+def test_historical_support_audit_checks_both_teams_at_strict_game_cutoff():
+    targets = pd.DataFrame([{
+        "game_id": "2025_10_CHI_GB", "season": 2025, "week": 10,
+        "game_date": "2025-10-30", "home_team": "CHI", "away_team": "GB",
+    }])
+    report = audit_event_support(_raw_events(), targets, recent_weeks=8,
+                                 min_sample=30, events=("kickoff",))
+    assert len(report) == 2
+    gb = report.loc[report["team"].eq("GB")].iloc[0]
+    chi = report.loc[report["team"].eq("CHI")].iloc[0]
+    assert gb["tier_counts"]["team_recent"] == 35
+    assert gb["selected_source"] == "team_recent"
+    assert chi["tier_counts"]["team_recent"] == 0
+    assert chi["selected_source"] == "league_recent"
+    assert report["game_id"].eq("2025_10_CHI_GB").all()
