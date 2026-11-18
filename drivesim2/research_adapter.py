@@ -80,8 +80,11 @@ def prepare_pregame_frames(
     same_period = pd.to_numeric(next_qtr, errors="coerce").eq(pd.to_numeric(p["qtr"], errors="coerce"))
     delta = pd.to_numeric(p["game_seconds_remaining"], errors="coerce") - pd.to_numeric(next_clock, errors="coerce")
     period_left = pd.to_numeric(p["quarter_seconds_remaining"], errors="coerce")
-    elapsed = np.where(same_period & delta.gt(0), delta, period_left)
-    p["elapsed_seconds"] = np.clip(pd.Series(elapsed, index=p.index).fillna(25), 5, 45).astype(int)
+    next_exists = next_qtr.notna()
+    same_period_elapsed = delta.where(delta.gt(0), 5)
+    elapsed = np.where(same_period, same_period_elapsed,
+                       np.where(next_exists, period_left, 5))
+    p["elapsed_seconds"] = np.clip(pd.Series(elapsed, index=p.index).fillna(5), 5, 45).astype(int)
     p = p.drop(columns=["_adapter_order"]).sort_index()
 
     if not p.empty and ((p["season"] > cutoff.season) |
