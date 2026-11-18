@@ -40,6 +40,7 @@ def prepare_pregame_frames(
     required_pbp = {
         "season", "week", "game_id", "game_date", "posteam", "action",
         "down_bucket", "distance_bucket", "field_bucket", "yards_gained",
+        "qtr", "game_seconds_remaining", "quarter_seconds_remaining",
     }
     required_players = {
         "season", "week", "team", "player_id", "player_name", "position_clean",
@@ -69,6 +70,20 @@ def prepare_pregame_frames(
         p_dates = pd.to_datetime(p["game_date"], errors="coerce").dt.date
         p = p[p_dates < target_date].copy()
 
+    # Derive empirical elapsed time between successive snaps. At a period boundary,
+    # the remaining clock in the current period is the maximum observed duration.
+    p["_adapter_order"] = np.arange(len(p))
+    p = p.sort_values(["game_id", "qtr", "quarter_seconds_remaining", "_adapter_order"],
+                      ascending=[True, True, False, True])
+    next_qtr = p.groupby("game_id")["qtr"].shift(-1)
+    next_clock = p.groupby("game_id")["game_seconds_remaining"].shift(-1)
+    same_period = pd.to_numeric(next_qtr, errors="coerce").eq(pd.to_numeric(p["qtr"], errors="coerce"))
+    delta = pd.to_numeric(p["game_seconds_remaining"], errors="coerce") - pd.to_numeric(next_clock, errors="coerce")
+    period_left = pd.to_numeric(p["quarter_seconds_remaining"], errors="coerce")
+    elapsed = np.where(same_period & delta.gt(0), delta, period_left)
+    p["elapsed_seconds"] = np.clip(pd.Series(elapsed, index=p.index).fillna(25), 5, 45).astype(int)
+    p = p.drop(columns=["_adapter_order"]).sort_index()
+
     if not p.empty and ((p["season"] > cutoff.season) |
                         ((p["season"] == cutoff.season) & (p["week"] >= cutoff.week))).any():
         raise AdapterGateError("PBP cutoff leakage")
@@ -83,8 +98,9 @@ def _recent_mask(df: pd.DataFrame, season: int, week: int, recent_weeks: int) ->
         raise ValueError("recent_weeks must be a positive integer from the validated audit config")
     keys = _week_key(df)
     target = season * 100 + week
-    # Week ordinal uses 100 slots per season; recent window is bounded to prior calendar weeks.
-    return keys.ge(target - recent_weeks) & keys.lt(target)
+    prior = np.sort(keys.loc[keys.lt(target)].dropna().unique())
+    selected = prior[-recent_weeks:]
+    return keys.isin(selected)
 
 
 def _valid_action_rows(df: pd.DataFrame, action: str) -> pd.DataFrame:
@@ -119,7 +135,7 @@ class EmpiricalPlaySampler:
         if self.min_sample < 1:
             raise ValueError("min_sample must be >= 1")
         required = {"posteam", "action", "down_bucket", "distance_bucket",
-                    "field_bucket", "yards_gained", "season", "week", "down", "ydstogo"}
+                    "field_bucket", "yards_gained", "season", "week", "down", "ydstogo", "elapsed_seconds"}
         missing = required - set(self.pbp.columns)
         if missing:
             raise AdapterGateError(f"sampler missing columns: {sorted(missing)}")
