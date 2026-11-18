@@ -197,3 +197,30 @@ def test_historical_support_audit_checks_both_teams_at_strict_game_cutoff():
     assert chi["tier_counts"]["team_recent"] == 0
     assert chi["selected_source"] == "league_recent"
     assert report["game_id"].eq("2025_10_CHI_GB").all()
+
+
+def test_support_audit_tolerates_absent_optional_outcome_columns():
+    raw = _raw_events().drop(columns=[
+        "kickoff_return_yards", "kickoff_touchback",
+        "penalty_declined", "penalty_first_down",
+        "penalty_no_play", "penalty_offsetting",
+    ])
+    targets = pd.DataFrame([{
+        "game_id": "2025_10_CHI_GB", "season": 2025, "week": 10,
+        "game_date": "2025-10-30", "home_team": "CHI", "away_team": "GB",
+    }])
+    report = audit_event_support(
+        raw, targets, recent_weeks=8, min_sample=30,
+        events=("kickoff", "penalty"),
+    )
+    assert len(report) == 4
+    kickoff_gb = report.loc[
+        report["team"].eq("GB") & report["event"].eq("kickoff")
+    ].iloc[0]
+    assert kickoff_gb["selected_source"] == "team_recent"
+    assert kickoff_gb["tier_counts"]["team_recent"] == 35
+    penalty_chi = report.loc[
+        report["team"].eq("CHI") & report["event"].eq("penalty")
+    ].iloc[0]
+    assert penalty_chi["selected_source"] == "team_recent"
+    assert penalty_chi["tier_counts"]["team_recent"] == 35
