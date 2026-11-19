@@ -35,7 +35,10 @@ _REQUIRED = {
 }
 _NUMERIC = {
     "kick_distance", "return_yards", "touchback", "punt_blocked",
-    "penalty_yards",
+    "penalty_yards", "return_touchdown", "punt_inside_twenty",
+    "punt_in_endzone", "punt_out_of_bounds", "punt_downed",
+    "punt_fair_catch", "kickoff_in_endzone", "kickoff_out_of_bounds",
+    "kickoff_downed", "kickoff_fair_catch",
 }
 _ALIASES = {
     "kickoff_return_yards": "return_yards",
