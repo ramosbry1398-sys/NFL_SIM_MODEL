@@ -6,7 +6,7 @@ perfectly replay every NFL rule before producing player outcomes.
 
 ## Current development direction
 
-The new independent empirical core is:
+The new independent empirical core (v0.1.1, with pre-indexed empirical sampling) is:
 
 - `drivesim2_empirical.py`
 - `test_drivesim2_empirical.py`
