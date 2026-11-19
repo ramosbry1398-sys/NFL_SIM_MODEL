@@ -246,3 +246,100 @@ def test_role_selection_fails_closed_when_no_player_has_role_usage():
             position_usage={"WR": 0.8, "TE": 0.2},
         )
 
+
+
+def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_completions():
+    pbp, _, _, _, _ = _fixtures()
+    pbp["no_play"] = 0
+
+    invalid_run = pbp.loc[pbp["action"].eq("run")].iloc[[0]].copy()
+    invalid_run["rusher_player_id"] = None
+    invalid_run["rushing_yards"] = np.nan
+
+    no_play = pbp.loc[pbp["action"].eq("run")].iloc[[1]].copy()
+    no_play["no_play"] = 1
+
+    invalid_completion = pbp.loc[pbp["action"].eq("pass")].iloc[[0]].copy()
+    invalid_completion["receiver_player_id"] = None
+    invalid_completion["receiving_yards"] = np.nan
+    invalid_completion["complete_pass"] = 1
+
+    untargeted_incompletion = pbp.loc[pbp["action"].eq("pass")].iloc[[1]].copy()
+    untargeted_incompletion["receiver_player_id"] = None
+    untargeted_incompletion["receiving_yards"] = np.nan
+    untargeted_incompletion["complete_pass"] = 0
+    untargeted_incompletion["incomplete_pass"] = 1
+    untargeted_incompletion["pass_attempt"] = 1
+
+    augmented = pd.concat(
+        [pbp, invalid_run, no_play, invalid_completion, untargeted_incompletion],
+        ignore_index=True,
+    )
+    indexed = _attach_week_age(augmented)
+    sampler = _EmpiricalOutcomeIndex(
+        indexed,
+        SimConfig(recent_weeks=8, min_player_outcomes=1000, min_outcome_pool=5),
+    )
+
+    run_rows = sampler.frame.loc[sampler.frame["action"].eq("run")]
+    assert run_rows["rusher_player_id"].notna().all()
+    assert pd.to_numeric(run_rows["rushing_yards"], errors="coerce").notna().all()
+
+    pass_rows = sampler.frame.loc[sampler.frame["action"].eq("pass")]
+    completed = pass_rows["complete_pass"].fillna(0).astype(int).eq(1)
+    assert pass_rows.loc[completed, "receiver_player_id"].notna().all()
+    assert not pass_rows.get("no_play", pd.Series(0, index=pass_rows.index)).fillna(0).astype(int).eq(1).any()
+
+    # Legitimate targetless incompletions remain in the pass pool.
+    assert (
+        pass_rows["pass_attempt"].fillna(0).astype(int).eq(1)
+        & pass_rows["complete_pass"].fillna(0).astype(int).eq(0)
+        & pass_rows["receiver_player_id"].isna()
+    ).any()
+
+
+def test_targets_are_not_forced_to_equal_pass_attempts():
+    pbp, players, situation, weekly, positions = _fixtures()
+    targetless_rows = []
+    for week in range(1, 11):
+        for team, opponent in (("HOME", "AWAY"), ("AWAY", "HOME")):
+            row = pbp.loc[
+                pbp["week"].eq(week)
+                & pbp["posteam"].eq(team)
+                & pbp["action"].eq("pass")
+            ].iloc[0].copy()
+            row["game_id"] = f"2025_{week:02d}_{team}_TARGETLESS"
+            row["pass_attempt"] = 1
+            row["complete_pass"] = 0
+            row["incomplete_pass"] = 1
+            row["receiver_player_id"] = None
+            row["receiving_yards"] = np.nan
+            row["yards_gained"] = 0
+            row["pass_touchdown"] = 0
+            row["touchdown"] = 0
+            row["sack"] = 0
+            row["interception"] = 0
+            targetless_rows.extend([row.copy() for _ in range(20)])
+
+    pbp = pd.concat([pbp, pd.DataFrame(targetless_rows)], ignore_index=True)
+    result = simulate_matchup(
+        "HOME", "AWAY", 2025, 11, "2025-11-15", pbp, players,
+        situation, weekly, positions, team_situation_outcomes=_outcomes(),
+        config=SimConfig(
+            n_simulations=4, recent_weeks=8, recent_team_games=8,
+            min_situation_plays=5, min_outcome_pool=5,
+            min_player_outcomes=20, roster_lookback_weeks=8,
+        ),
+        seed=321,
+    )
+
+    totals = (
+        result["statlines"].groupby(["simulation_id", "team"])[
+            ["pass_attempts", "targets"]
+        ].sum()
+    )
+    assert (totals["targets"] <= totals["pass_attempts"]).all()
+    assert (totals["targets"] < totals["pass_attempts"]).any()
+    audit = result["team_audit"]
+    assert (audit["targets"] <= audit["pass_attempts"]).all()
+    assert (audit["untargeted_pass_attempts"] > 0).any()
