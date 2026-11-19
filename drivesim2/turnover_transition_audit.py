@@ -91,6 +91,28 @@ def build_turnover_transition_audit(
         relation.loc[same_posteam & ~same_fumbler & ~same_defense] = "posteam_other"
         fumbles["recovery_team_relation"] = relation
 
+        # Do not assume posteam is the fumbling team on kicks. On a punt,
+        # posteam is the kicking team and defteam is the receiving team.
+        play_type = _series(fumbles, "play_type").astype("string").str.lower()
+        is_punt = play_type.eq("punt").fillna(False)
+        fumbler_is_offense = _team(fumbles, "fumbled_1_team").eq(offense).fillna(False)
+        fumbler_is_defense = _team(fumbles, "fumbled_1_team").eq(defense).fillna(False)
+        recovered_by_offense = recovery.eq(offense).fillna(False)
+        recovered_by_fumbler = recovery.eq(fumbled).fillna(False)
+
+        interpretation = pd.Series("unresolved_or_other", index=fumbles.index, dtype="string")
+        interpretation.loc[recovered_by_fumbler] = "recovered_by_fumbling_team"
+        interpretation.loc[
+            is_punt & fumbler_is_defense & recovered_by_offense & ~recovered_by_fumbler
+        ] = "punt_muff_or_receiving_team_fumble_recovered_by_kicking_team_candidate"
+        interpretation.loc[
+            ~is_punt & fumbler_is_offense & same_defense & ~recovered_by_fumbler
+        ] = "scrimmage_offensive_fumble_recovered_by_defense_candidate"
+        interpretation.loc[
+            is_punt & fumbler_is_offense & same_defense & ~recovered_by_fumbler
+        ] = "punt_kicking_team_fumble_recovered_by_receiving_team_candidate"
+        fumbles["fumble_context_classification"] = interpretation
+
         fumbles["recovery_yards_num"] = _numeric(fumbles, "fumble_recovery_1_yards")
         fumbles["return_yards_num"] = _numeric(fumbles, "return_yards")
         fumbles["recovery_return_yards_equal"] = (
@@ -134,7 +156,7 @@ def build_turnover_transition_audit(
     preferred = [
         "audit_event", "_audit_row_index", "game_id", "play_id", "desc",
         "posteam", "defteam", "fumbled_1_team", "fumble_recovery_1_team",
-        "recovery_team_relation", "fumble_recovery_1_player_name",
+        "recovery_team_relation", "fumble_context_classification", "fumble_recovery_1_player_name",
         "fumble_recovery_1_yards", "recovery_yards_num", "return_yards",
         "return_yards_num", "recovery_return_yards_equal", "return_team",
         "return_team_matches_defteam", "return_touchdown",
@@ -152,6 +174,10 @@ def build_turnover_transition_audit(
         "fumbles": fumbles,
         "interceptions": interceptions,
         "fumble_recovery_counts": fumble_counts,
+        "fumble_context_counts": (
+            fumbles["fumble_context_classification"].value_counts(dropna=False)
+            if not fumbles.empty else pd.Series(dtype="int64")
+        ),
         "interception_return_team_counts": interception_counts,
         "note": (
             "Descriptive PBP relationships only. Recovery-yard and return-yard "
