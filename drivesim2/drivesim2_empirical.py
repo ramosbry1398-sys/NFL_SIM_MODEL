@@ -788,7 +788,7 @@ def _simulate_team(
             sack = _flag(row, "sack")
             attempt = _flag(row, "pass_attempt")
             completed = _flag(row, "complete_pass") and not _flag(row, "interception")
-            has_target = pd.notna(row.get("receiver_player_id"))
+            has_target = (not sack) and pd.notna(row.get("receiver_player_id"))
             if completed and not has_target:
                 raise SimulationDataError(
                     "Completed pass outcome has no identifiable receiver; "
