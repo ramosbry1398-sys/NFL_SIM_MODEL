@@ -129,7 +129,9 @@ def audit_target_pool_outcomes(
     structural = {"season", "week", "game_date", "play_type"}
     for event in selected:
         structural.add(_EVENT_SPECS[event]["team_col"])
-        structural.update(_EVENT_SPECS[event]["mask_columns"])\n        structural.update(_EVENT_SPECS[event]["nonnull"])
+        structural.update(_EVENT_SPECS[event]["mask_columns"])
+        structural.update(_EVENT_SPECS[event]["required"])
+        structural.update(_EVENT_SPECS[event]["nonnull"])
     missing_structural = structural - set(raw_pbp.columns)
     if missing_structural:
         raise ValueError(f"raw_pbp missing structural columns: {sorted(missing_structural)}")
