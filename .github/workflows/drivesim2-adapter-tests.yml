@@ -1,14 +1,15 @@
-name: DriveSim2 research adapter tests
+name: DriveSim2 research tests
 
 on:
   push:
     branches:
       - research/drivesim2-adapter-preflight-v1
     paths:
+      - "drivesim2/drivesim2_empirical.py"
+      - "drivesim2/test_drivesim2_empirical.py"
+      - "drivesim2/profile_research_archive.py"
       - "drivesim2/research_adapter.py"
       - "drivesim2/test_research_adapter.py"
-      - "drivesim2/mvp_game_runner.py"
-      - "drivesim2/test_mvp_game_runner.py"
       - "drivesim2/special_event_sampler.py"
       - "drivesim2/test_special_event_sampler.py"
       - "drivesim2/target_pool_outcome_audit.py"
@@ -22,15 +23,11 @@ on:
       - ".github/workflows/drivesim2-adapter-tests.yml"
   pull_request:
     paths:
-      - "drivesim2/research_adapter.py"
-      - "drivesim2/test_research_adapter.py"
       - "drivesim2/drivesim2_empirical.py"
       - "drivesim2/test_drivesim2_empirical.py"
       - "drivesim2/profile_research_archive.py"
-      - "drivesim2/drivesim2_empirical.py"
-      - "drivesim2/test_drivesim2_empirical.py"
-      - "drivesim2/mvp_game_runner.py"
-      - "drivesim2/test_mvp_game_runner.py"
+      - "drivesim2/research_adapter.py"
+      - "drivesim2/test_research_adapter.py"
       - "drivesim2/special_event_sampler.py"
       - "drivesim2/test_special_event_sampler.py"
       - "drivesim2/target_pool_outcome_audit.py"
@@ -44,7 +41,7 @@ on:
       - ".github/workflows/drivesim2-adapter-tests.yml"
 
 jobs:
-  adapter-unit-tests:
+  research-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +53,6 @@ jobs:
       - name: Profile committed research archive
         working-directory: drivesim2
         run: python profile_research_archive.py
-      - name: Run isolated adapter tests
+      - name: Run research and empirical core tests
         working-directory: drivesim2
         run: python -m pytest -q test_research_adapter.py test_drivesim2_empirical.py test_special_event_sampler.py test_target_pool_outcome_audit.py test_event_semantic_distribution_audit.py test_target_event_anomaly_audit.py test_turnover_transition_audit.py
