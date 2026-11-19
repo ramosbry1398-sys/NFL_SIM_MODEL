@@ -4,7 +4,7 @@ import pytest
 
 from drivesim2_empirical import (
     SimConfig, SimulationDataError, _EmpiricalOutcomeIndex,
-    _attach_week_age, simulate_matchup,
+    _attach_week_age, _choose_role_player, simulate_matchup,
 )
 
 
@@ -214,3 +214,35 @@ def test_outcome_sampler_uses_opponent_defense_situation_pool():
     assert source == "defense_recent_situation"
     assert n >= 5
     assert row["defteam"] == "AWAY"
+
+def test_role_selection_uses_hierarchical_position_prior_without_zero_usage_floor():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "WR1", "position": "WR", "targets_pbp_w": 80.0},
+        {"team": "HOME", "player_id": "WR_ZERO", "position": "WR", "targets_pbp_w": 0.0},
+        {"team": "HOME", "player_id": "TE1", "position": "TE", "targets_pbp_w": 20.0},
+    ])
+    rng = np.random.default_rng(2025)
+    selected = [
+        _choose_role_player(
+            profiles, "HOME", "REC", rng,
+            position_usage={"WR": 0.8, "TE": 0.2},
+        )["player_id"]
+        for _ in range(3000)
+    ]
+    counts = pd.Series(selected).value_counts(normalize=True)
+    assert "WR_ZERO" not in counts.index
+    assert counts["TE1"] == pytest.approx(0.20, abs=0.035)
+    assert counts["WR1"] == pytest.approx(0.80, abs=0.035)
+
+
+def test_role_selection_fails_closed_when_no_player_has_role_usage():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "WR_ZERO", "position": "WR", "targets_pbp_w": 0.0},
+        {"team": "HOME", "player_id": "TE_ZERO", "position": "TE", "targets_pbp_w": 0.0},
+    ])
+    with pytest.raises(SimulationDataError, match="zero-usage player"):
+        _choose_role_player(
+            profiles, "HOME", "REC", np.random.default_rng(1),
+            position_usage={"WR": 0.8, "TE": 0.2},
+        )
+
