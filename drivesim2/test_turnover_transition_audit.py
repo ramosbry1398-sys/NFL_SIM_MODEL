@@ -26,7 +26,13 @@ def _raw():
             "game_id": "G1", "play_id": 30, "posteam": "AAA", "defteam": "BBB",
             "fumbled_1_team": "AAA", "fumble_recovery_1_team": "AAA",
             "fumble_recovery_1_yards": 4, "return_yards": 0,
-            "return_touchdown": 0, "td_team": None,
+            "return_touchdown": 0, "td_team": None, "play_type": "run",
+        },
+        {
+            "game_id": "G1", "play_id": 40, "posteam": "AAA", "defteam": "BBB",
+            "fumbled_1_team": "BBB", "fumble_recovery_1_team": "AAA",
+            "fumble_recovery_1_yards": 0, "return_yards": 0,
+            "return_touchdown": 0, "td_team": None, "play_type": "punt",
         },
     ], index=[100, 200, 300])
 
@@ -36,6 +42,7 @@ def _anomalies():
         {"audit_event": "fumble_lost", "_audit_row_index": 100},
         {"audit_event": "interception", "_audit_row_index": 200},
         {"audit_event": "fumble_lost", "_audit_row_index": 300},
+        {"audit_event": "fumble_lost", "_audit_row_index": 400},
     ])
 
 
@@ -46,6 +53,10 @@ def test_extracts_only_exact_turnover_rows_and_classifies_nullable_teams():
     counts = result["fumble_recovery_counts"].to_dict()
     assert counts["defteam"] == 1
     assert counts["same_team_as_fumbler"] == 1
+    contexts = result["fumble_context_counts"].to_dict()
+    assert contexts["scrimmage_offensive_fumble_recovered_by_defense_candidate"] == 1
+    assert contexts["recovered_by_fumbling_team"] == 1
+    assert contexts["punt_muff_or_receiving_team_fumble_recovered_by_kicking_team_candidate"] == 1
 
 
 def test_keeps_recovery_and_return_yards_separate():
