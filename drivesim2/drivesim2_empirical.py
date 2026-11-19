@@ -103,13 +103,13 @@ def _eligible_scrimmage_rows(frame: pd.DataFrame) -> pd.DataFrame:
     out = frame.copy()
     action = out["action"].astype("string").str.lower()
     if "no_play" in out.columns:
-        no_play = out["no_play"].fillna(0).astype(bool)
+        no_play = pd.to_numeric(out["no_play"], errors="coerce").fillna(0).eq(1)
         out = out.loc[~no_play].copy()
         action = out["action"].astype("string").str.lower()
 
     if "play_type" in out.columns:
         non_live_types = out["play_type"].astype("string").str.lower().isin(
-            ["no_play", "penalty", "timeout", "qb_spike"]
+            ["no_play", "penalty", "timeout"]
         )
         out = out.loc[~non_live_types].copy()
         action = out["action"].astype("string").str.lower()
