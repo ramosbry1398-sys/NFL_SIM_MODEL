@@ -380,7 +380,7 @@ def _weighted_action(
     )
     counts = frame.groupby("action")["_weighted"].sum()
     counts = counts[counts > 0]
-    if counts.empty:
+    if counts.empty or float(counts.sum()) < config.min_situation_plays:
         return "", ""
     actions = counts.index.astype(str).to_numpy()
     probs = _normalise_weights(counts.to_numpy(dtype=float))
@@ -425,18 +425,33 @@ def _sample_team_play_count(
 ) -> tuple[int, str]:
     frame = pbp_pre.loc[pbp_pre["action"].astype("string").str.lower().isin(["pass", "run"])].copy()
     counts = frame.groupby(["season", "week", "game_id", "posteam"]).size().rename("plays").reset_index()
+    counts["_week_key"] = _week_key(counts).astype(int)
+    all_keys = sorted(counts["_week_key"].unique())
+    age_map = {key: len(all_keys) - 1 - i for i, key in enumerate(all_keys)}
+    counts["_age"] = counts["_week_key"].map(age_map).astype(float)
     team_rows = counts.loc[counts["posteam"].astype("string").eq(str(team))]
     if not team_rows.empty:
-        keys = sorted((team_rows["season"] * 100 + team_rows["week"]).unique())
-        recent_keys = set(keys[-config.recent_team_games:])
-        team_rows = team_rows.loc[(team_rows["season"] * 100 + team_rows["week"]).isin(recent_keys)]
+        team_keys = sorted(team_rows["_week_key"].unique())
+        recent_keys = set(team_keys[-config.recent_team_games:])
+        team_rows = team_rows.loc[team_rows["_week_key"].isin(recent_keys)]
     if len(team_rows) >= 4:
         vals = pd.to_numeric(team_rows["plays"], errors="coerce").to_numpy(dtype=float)
-        return int(np.clip(rng.choice(vals), config.min_plays_per_team, config.max_plays_per_team)), "team_recent_game_volume"
+        probs = _normalise_weights(np.power(config.recency_decay, team_rows["_age"].to_numpy(dtype=float)))
+        return int(np.clip(rng.choice(vals, p=probs), config.min_plays_per_team, config.max_plays_per_team)), "team_recent_game_volume"
     if counts.empty:
         raise SimulationDataError("No historical team play-volume data available")
     vals = pd.to_numeric(counts["plays"], errors="coerce").to_numpy(dtype=float)
-    return int(np.clip(rng.choice(vals), config.min_plays_per_team, config.max_plays_per_team)), "league_game_volume_fallback"
+    probs = _normalise_weights(np.power(config.recency_decay, counts["_age"].to_numpy(dtype=float)))
+    return int(np.clip(rng.choice(vals, p=probs), config.min_plays_per_team, config.max_plays_per_team)), "league_game_volume_fallback"
+
+
+def _draw_empirical_row(pool: pd.DataFrame, rng: np.random.Generator, config: SimConfig) -> pd.Series:
+    if "_age" in pool:
+        probs = _normalise_weights(np.power(config.recency_decay, pool["_age"].to_numpy(dtype=float)))
+    else:
+        probs = None
+    idx = int(rng.choice(len(pool), p=probs))
+    return pool.iloc[idx]
 
 
 def _sample_outcome(
@@ -452,38 +467,45 @@ def _sample_outcome(
 ) -> tuple[pd.Series, str, int]:
     frame = pbp_pre.loc[pbp_pre["action"].astype("string").str.lower().eq(action)].copy()
     down_b, dist_b, field_b = _situation_values(down, distance, yardline_100)
+    recent = frame.loc[frame["_age"].lt(config.recent_weeks)] if "_age" in frame else frame
     player_col = "passer_player_id" if action == "pass" else "rusher_player_id"
     if player_id and player_col in frame.columns:
         player_pool = frame.loc[frame[player_col].astype("string").eq(str(player_id))]
         if len(player_pool) >= config.min_player_outcomes:
-            row = player_pool.iloc[int(rng.integers(0, len(player_pool)))]
-            return row, f"player_{action}", int(len(player_pool))
+            return _draw_empirical_row(player_pool, rng, config), f"player_{action}", int(len(player_pool))
 
-    exact = frame.loc[
-        frame["posteam"].astype("string").eq(str(team))
-        & frame["down_bucket"].astype("string").eq(down_b)
-        & frame["distance_bucket"].astype("string").eq(dist_b)
-        & frame["field_bucket"].astype("string").eq(field_b)
-    ]
+    def situation_pool(source: pd.DataFrame, selected_team: str | None) -> pd.DataFrame:
+        mask = (
+            source["down_bucket"].astype("string").eq(down_b)
+            & source["distance_bucket"].astype("string").eq(dist_b)
+            & source["field_bucket"].astype("string").eq(field_b)
+        )
+        if selected_team is not None:
+            mask &= source["posteam"].astype("string").eq(str(selected_team))
+        return source.loc[mask]
+
+    def action_pool(source: pd.DataFrame, selected_team: str | None) -> pd.DataFrame:
+        if selected_team is None:
+            return source
+        return source.loc[source["posteam"].astype("string").eq(str(selected_team))]
+
     tiers = [
-        ("team_situation", exact),
-        ("league_situation", frame.loc[
-            frame["down_bucket"].astype("string").eq(down_b)
-            & frame["distance_bucket"].astype("string").eq(dist_b)
-            & frame["field_bucket"].astype("string").eq(field_b)
-        ]),
-        ("team_action", frame.loc[frame["posteam"].astype("string").eq(str(team))]),
-        ("league_action", frame),
+        ("team_recent_situation", situation_pool(recent, team)),
+        ("team_full_situation", situation_pool(frame, team)),
+        ("league_recent_situation", situation_pool(recent, None)),
+        ("league_full_situation", situation_pool(frame, None)),
+        ("team_recent_action", action_pool(recent, team)),
+        ("team_full_action", action_pool(frame, team)),
+        ("league_recent_action", action_pool(recent, None)),
+        ("league_full_action", action_pool(frame, None)),
     ]
     for source, pool in tiers:
         if len(pool) >= config.min_outcome_pool:
-            row = pool.iloc[int(rng.integers(0, len(pool)))]
-            return row, source, int(len(pool))
+            return _draw_empirical_row(pool, rng, config), source, int(len(pool))
     usable = max(tiers, key=lambda item: len(item[1]))
     if len(usable[1]) < 1:
         raise SimulationDataError(f"No empirical outcome rows for {team} {action}")
-    row = usable[1].iloc[int(rng.integers(0, len(usable[1])))]
-    return row, f"{usable[0]}_low_support", int(len(usable[1]))
+    return _draw_empirical_row(usable[1], rng, config), f"{usable[0]}_low_support", int(len(usable[1]))
 
 
 def _receiver_yard_factor(
@@ -611,7 +633,7 @@ def _simulate_team(
                 if _flag(row, "interception"):
                     qb_stats["interceptions"] += 1
             if _flag(row, "fumble_lost"):
-                qb_stats["fumbles_lost"] += 1
+                (rec_stats if completed else qb_stats)["fumbles_lost"] += 1
             first_down = _flag(row, "first_down") or (completed and yards >= state["distance"])
             if touchdown:
                 audit["team_touchdowns"] += 1
@@ -625,8 +647,8 @@ def _simulate_team(
             )
             r_stats = stats[str(rusher["player_id"])]
             yards = int(round(_num(row.get("yards_gained"), _num(row.get("rushing_yards"), 0.0))))
-            touchdown = _flag(row, "rush_touchdown") or _flag(row, "touchdown")
             turnover = _flag(row, "fumble_lost")
+            touchdown = _flag(row, "rush_touchdown") or (_flag(row, "touchdown") and not turnover)
             r_stats["carries"] += 1
             r_stats["rushing_yards"] += yards
             if touchdown:
@@ -686,6 +708,10 @@ def simulate_matchup(
     if pbp_pre.empty:
         raise SimulationDataError("No pregame empirical scrimmage plays available")
 
+    pbp_pre = pbp_pre.copy()
+    all_week_keys = sorted(int(x) for x in _week_key(pbp_pre).dropna().unique())
+    age_map = {key: len(all_week_keys) - 1 - i for i, key in enumerate(all_week_keys)}
+    pbp_pre["_age"] = _week_key(pbp_pre).astype(int).map(age_map).astype(float)
     profiles = _make_profiles(
         player_games, pbp_pre, target_season, target_week, config, pregame_roster,
     )
