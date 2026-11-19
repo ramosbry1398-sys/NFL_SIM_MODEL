@@ -90,3 +90,16 @@ def _extract_checks(result):
     # helper verifies target-level selection via a second one-event audit's
     # returned diagnostic rows when enabled by the audit's debug field.
     return result["target_checks"]
+
+
+def test_required_field_missing_after_sampler_weak_filter_is_reported():
+    raw = _fixture()
+    pregame_fumble = raw.index[raw["fumble_lost"].eq(1)][0]
+    raw.loc[pregame_fumble, "fumble_recovery_1_yards"] = None
+    result = audit_selected_event_distributions(
+        raw, _targets(), recent_weeks=8, min_sample=2,
+        events=("fumble_lost",),
+    )
+    kc = next(row for row in result["target_checks"] if row["team"] == "KC")
+    assert kc["selected_pool_rows"] == 2
+    assert kc["missing_required_fields"] == ["fumble_recovery_1_yards"]
