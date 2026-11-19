@@ -611,6 +611,205 @@ def _update_down_state(
             state.update(down=1, distance=10, yardline_100=75)
 
 
+
+
+def _attach_week_age(frame: pd.DataFrame) -> pd.DataFrame:
+    """Attach an integer age rank for every pregame week, newest week = 0."""
+    out = frame.copy()
+    keys = _week_key(out)
+    unique = sorted(int(x) for x in keys.dropna().unique())
+    age_map = {key: len(unique) - 1 - i for i, key in enumerate(unique)}
+    out["_age"] = keys.astype("Int64").map(age_map).astype(float)
+    return out
+
+
+def _group_index(frame: pd.DataFrame, columns: list[str]) -> dict[tuple[str, ...], np.ndarray]:
+    if frame.empty:
+        return {}
+    if not columns:
+        return {(): frame.index.to_numpy(dtype=np.int64)}
+    result = {}
+    for key, group in frame.groupby(columns, sort=False, dropna=False):
+        if not isinstance(key, tuple):
+            key = (key,)
+        result[tuple(str(v) for v in key)] = group.index.to_numpy(dtype=np.int64)
+    return result
+
+
+class _PlayCallingIndex:
+    """Precompute weighted action distributions once; O(1) lookup per play."""
+
+    def __init__(self, situation, weekly, season, week, config):
+        self.config = config
+        self.maps = {}
+        for name, source, columns in (
+            ("team_sit", situation, ["posteam", "_down", "distance_bucket", "field_bucket"]),
+            ("league_sit", situation, ["_down", "distance_bucket", "field_bucket"]),
+            ("team_week", weekly, ["posteam"]),
+            ("league_week", weekly, []),
+        ):
+            frame = _attach_week_age(_pregame(source, season, week))
+            frame["posteam"] = frame["posteam"].astype("string").fillna("")
+            frame["action"] = frame["action"].astype("string").str.lower()
+            frame = frame.loc[frame["action"].isin(["pass", "run"])].copy()
+            frame["_down"] = frame["down_bucket"].map(_bucket_down) if "down_bucket" in frame else "none"
+            frame["distance_bucket"] = frame.get("distance_bucket", pd.Series("none", index=frame.index)).astype("string").fillna("none")
+            frame["field_bucket"] = frame.get("field_bucket", pd.Series("none", index=frame.index)).astype("string").fillna("none")
+            frame["play_count"] = pd.to_numeric(frame["play_count"], errors="coerce").fillna(0.0)
+            for period, mask in (
+                ("recent", frame["_age"].lt(config.recent_weeks)),
+                ("full", pd.Series(True, index=frame.index)),
+            ):
+                part = frame.loc[mask].copy()
+                part["_weighted"] = part["play_count"] * np.power(
+                    config.recency_decay, part["_age"].to_numpy(dtype=float)
+                )
+                grouped = part.groupby(columns + ["action"], dropna=False)["_weighted"].sum().reset_index()
+                if columns:
+                    maps = {}
+                    for key, group in grouped.groupby(columns, sort=False, dropna=False):
+                        if not isinstance(key, tuple):
+                            key = (key,)
+                        counts = group.groupby("action")["_weighted"].sum()
+                        maps[tuple(str(v) for v in key)] = (
+                            counts.index.astype(str).to_numpy(),
+                            counts.to_numpy(dtype=float),
+                        )
+                else:
+                    counts = grouped.groupby("action")["_weighted"].sum()
+                    maps = {(): (counts.index.astype(str).to_numpy(), counts.to_numpy(dtype=float))}
+                self.maps[(name, period)] = maps
+
+    def choose(self, team, down, distance, yardline_100, rng):
+        down_b, dist_b, field_b = _situation_values(down, distance, yardline_100)
+        checks = [
+            ("team_situation_recent", "team_sit", "recent", (str(team), down_b, dist_b, field_b)),
+            ("team_week_recent", "team_week", "recent", (str(team),)),
+            ("league_situation_recent", "league_sit", "recent", (down_b, dist_b, field_b)),
+            ("league_week_recent", "league_week", "recent", ()),
+            ("team_situation_full", "team_sit", "full", (str(team), down_b, dist_b, field_b)),
+            ("team_week_full", "team_week", "full", (str(team),)),
+            ("league_situation_full", "league_sit", "full", (down_b, dist_b, field_b)),
+            ("league_week_full", "league_week", "full", ()),
+        ]
+        for label, name, period, key in checks:
+            item = self.maps[(name, period)].get(key)
+            if item is None:
+                continue
+            actions, weights = item
+            if len(actions) and float(weights.sum()) >= self.config.min_situation_plays:
+                return str(rng.choice(actions, p=_normalise_weights(weights))), label
+        raise SimulationDataError(
+            f"No supported empirical play-call distribution for {team} at {down_b}/{dist_b}/{field_b}"
+        )
+
+
+class _EmpiricalOutcomeIndex:
+    """Index historical PBP rows once, then draw outcomes without repeated scans."""
+
+    def __init__(self, pbp_pre: pd.DataFrame, config: SimConfig):
+        self.config = config
+        self.frame = pbp_pre.reset_index(drop=True).copy()
+        self.frame["action"] = self.frame["action"].astype("string").str.lower()
+        self.frame["posteam"] = self.frame["posteam"].astype("string").fillna("")
+        self.frame["_down"] = self.frame["down_bucket"].map(_bucket_down)
+        self.frame["distance_bucket"] = self.frame["distance_bucket"].astype("string").fillna("none")
+        self.frame["field_bucket"] = self.frame["field_bucket"].astype("string").fillna("none")
+        if "_age" not in self.frame:
+            self.frame = _attach_week_age(self.frame)
+        self.age = self.frame["_age"].to_numpy(dtype=float)
+        self.maps = {}
+        for period, mask in (
+            ("recent", self.frame["_age"].lt(config.recent_weeks)),
+            ("full", pd.Series(True, index=self.frame.index)),
+        ):
+            part = self.frame.loc[mask]
+            self.maps[("team_sit", period)] = _group_index(
+                part, ["posteam", "action", "_down", "distance_bucket", "field_bucket"]
+            )
+            self.maps[("league_sit", period)] = _group_index(
+                part, ["action", "_down", "distance_bucket", "field_bucket"]
+            )
+            self.maps[("team_action", period)] = _group_index(part, ["posteam", "action"])
+            self.maps[("league_action", period)] = _group_index(part, ["action"])
+        self.player_maps = {}
+        for action, column in (("pass", "passer_player_id"), ("run", "rusher_player_id")):
+            if column not in self.frame:
+                self.player_maps[action] = {}
+                continue
+            rows = self.frame.loc[self.frame["action"].eq(action) & self.frame[column].notna()].copy()
+            rows["_player_key"] = rows[column].astype("string")
+            self.player_maps[action] = _group_index(rows, ["_player_key"])
+
+    def _draw(self, indices, rng):
+        weights = np.power(self.config.recency_decay, self.age[indices])
+        probs = _normalise_weights(weights)
+        selected = int(rng.choice(indices, p=probs))
+        return self.frame.iloc[selected]
+
+    def sample(self, team, action, down, distance, yardline_100, player_id, rng):
+        down_b, dist_b, field_b = _situation_values(down, distance, yardline_100)
+        player_pool = self.player_maps.get(action, {}).get((str(player_id),)) if player_id else None
+        if player_pool is not None and len(player_pool) >= self.config.min_player_outcomes:
+            return self._draw(player_pool, rng), f"player_{action}", int(len(player_pool))
+
+        checks = [
+            ("team_recent_situation", "team_sit", "recent", (str(team), action, down_b, dist_b, field_b)),
+            ("team_full_situation", "team_sit", "full", (str(team), action, down_b, dist_b, field_b)),
+            ("league_recent_situation", "league_sit", "recent", (action, down_b, dist_b, field_b)),
+            ("league_full_situation", "league_sit", "full", (action, down_b, dist_b, field_b)),
+            ("team_recent_action", "team_action", "recent", (str(team), action)),
+            ("team_full_action", "team_action", "full", (str(team), action)),
+            ("league_recent_action", "league_action", "recent", (action,)),
+            ("league_full_action", "league_action", "full", (action,)),
+        ]
+        pools = []
+        for label, name, period, key in checks:
+            indices = self.maps[(name, period)].get(key)
+            if indices is None or len(indices) == 0:
+                continue
+            pools.append((label, indices))
+            if len(indices) >= self.config.min_outcome_pool:
+                return self._draw(indices, rng), label, int(len(indices))
+        if not pools:
+            raise SimulationDataError(f"No empirical outcome rows for {team} {action}")
+        label, indices = max(pools, key=lambda item: len(item[1]))
+        return self._draw(indices, rng), f"{label}_low_support", int(len(indices))
+
+
+class _TeamPlayVolumeIndex:
+    """Precompute recent team game-play distributions once per matchup."""
+
+    def __init__(self, pbp_pre: pd.DataFrame, config: SimConfig):
+        self.config = config
+        rows = pbp_pre.loc[pbp_pre["action"].astype("string").str.lower().isin(["pass", "run"])]
+        counts = rows.groupby(["season", "week", "game_id", "posteam"]).size().rename("plays").reset_index()
+        if counts.empty:
+            raise SimulationDataError("No historical team play-volume data available")
+        counts["_week_key"] = _week_key(counts).astype(int)
+        unique = sorted(counts["_week_key"].unique())
+        age_map = {int(key): len(unique) - 1 - i for i, key in enumerate(unique)}
+        counts["_age"] = counts["_week_key"].map(age_map).astype(float)
+        self.league = counts["plays"].to_numpy(dtype=float)
+        self.league_weights = np.power(config.recency_decay, counts["_age"].to_numpy(dtype=float))
+        self.teams = {}
+        for team, group in counts.groupby("posteam", sort=False):
+            group = group.sort_values("_week_key").tail(config.recent_team_games)
+            self.teams[str(team)] = (
+                group["plays"].to_numpy(dtype=float),
+                np.power(config.recency_decay, group["_age"].to_numpy(dtype=float)),
+            )
+
+    def sample(self, team, rng):
+        values, weights = self.teams.get(str(team), (np.asarray([]), np.asarray([])))
+        if len(values) >= 4:
+            source = "team_recent_game_volume"
+        else:
+            values, weights = self.league, self.league_weights
+            source = "league_game_volume_fallback"
+        value = rng.choice(values, p=_normalise_weights(weights))
+        return int(np.clip(value, self.config.min_plays_per_team, self.config.max_plays_per_team)), source
+
 def _simulate_team(
     team: str,
     defense: str,
