@@ -22,7 +22,7 @@ _REQUIRED = {
     "punt": ("punt_blocked", "kick_distance", "return_yards"),
     # nflverse raw PBP uses return_yards/touchback rather than the
     # kickoff_return_yards/kickoff_touchback names in the exploratory spec.
-    "kickoff": ("kick_distance", "return_yards", "touchback"),
+    "kickoff": ("kick_distance", "kickoff_return_yards", "kickoff_touchback"),
     "extra_point": ("extra_point_result",),
     "two_point": ("two_point_conv_result",),
     "penalty": ("penalty_type", "penalty_yards", "penalty_team"),
