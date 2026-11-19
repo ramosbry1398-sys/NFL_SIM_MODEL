@@ -193,12 +193,15 @@ class EmpiricalPlaySampler:
     """Indexed play-level sampler with audited team/league recent/full backoff."""
 
     def __init__(self, pbp: pd.DataFrame, season: int, week: int,
-                 recent_weeks: int, min_sample: int = 30):
+                 recent_weeks: int, min_sample: int = 30,
+                 allow_turnovers: bool = False, exclude_penalties: bool = True):
         self.pbp = pbp.copy().reset_index(drop=True)
         self.season = int(season)
         self.week = int(week)
         self.recent_weeks = int(recent_weeks)
         self.min_sample = int(min_sample)
+        self.allow_turnovers = bool(allow_turnovers)
+        self.exclude_penalties = bool(exclude_penalties)
         if self.min_sample < 1:
             raise ValueError("min_sample must be >= 1")
         required = {"posteam", "action", "down_bucket", "distance_bucket",
@@ -216,6 +219,10 @@ class EmpiricalPlaySampler:
         valid = pd.to_numeric(self.pbp["down"], errors="coerce").between(1, 4)
         valid &= pd.to_numeric(self.pbp["ydstogo"], errors="coerce").gt(0)
         valid &= self.pbp["_action_key"].isin(["run", "pass", "punt", "field_goal"])
+        if self.exclude_penalties and "penalty" in self.pbp.columns:
+            valid &= pd.to_numeric(self.pbp["penalty"], errors="coerce").fillna(0).ne(1)
+        if "play_type" in self.pbp.columns:
+            valid &= self.pbp["play_type"].astype("string").str.lower().ne("no_play").fillna(True)
         self.pbp = self.pbp.loc[valid].reset_index(drop=True)
 
         recent_mask = _recent_mask(self.pbp, self.season, self.week, self.recent_weeks)
@@ -278,12 +285,13 @@ class EmpiricalPlaySampler:
                 row = self.pbp.iloc[pos].to_dict()
                 row["_adapter_source"] = source
                 row["_adapter_n"] = int(len(indices))
-                if int(pd.to_numeric(pd.Series([row.get("interception", 0)]),
-                                     errors="coerce").fillna(0).iloc[0]) > 0:
-                    raise UnsupportedSpecialTeams("empirical interception-return model not installed")
-                if int(pd.to_numeric(pd.Series([row.get("fumble_lost", 0)]),
-                                     errors="coerce").fillna(0).iloc[0]) > 0:
-                    raise UnsupportedSpecialTeams("empirical fumble-return model not installed")
+                if not self.allow_turnovers:
+                    if int(pd.to_numeric(pd.Series([row.get("interception", 0)]),
+                                         errors="coerce").fillna(0).iloc[0]) > 0:
+                        raise UnsupportedSpecialTeams("empirical interception-return model not installed")
+                    if int(pd.to_numeric(pd.Series([row.get("fumble_lost", 0)]),
+                                         errors="coerce").fillna(0).iloc[0]) > 0:
+                        raise UnsupportedSpecialTeams("empirical fumble-return model not installed")
                 # Source-game flags are never reused; engine recomputes from simulated state.
                 row["first_down"] = 0
                 row["touchdown"] = 0
@@ -374,7 +382,7 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
 
     def sample_outcome(self, action):
         state = self.state
-        return sampler.sample(
+        row = sampler.sample(
             team=state.possession,
             action=str(action).lower(),
             down=engine_module.bucket_down(state.down),
@@ -384,6 +392,8 @@ def install_clock_and_empirical_play_adapter(sim, engine_module,
             distance_yards=state.distance,
             yardline_100=state.yardline_100,
         )
+        self._adapter_last_outcome = row
+        return row
 
     def fallback_outcome(self, action):
         raise AdapterGateError(f"synthetic fallback blocked for action={action}")
