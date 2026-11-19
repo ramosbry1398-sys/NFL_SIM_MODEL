@@ -148,7 +148,12 @@ def audit_selected_event_distributions(
     if missing_raw:
         raise ValueError(f"raw_pbp missing structural columns: {sorted(missing_raw)}")
 
-    frame = raw_pbp.copy().reset_index(drop=True)
+    profile_columns = set(structural)
+    for event in selected_events:
+        profile_columns.update(_FIELD_MAP[event])
+        profile_columns.update(_ALIASES.get(event, {}).values())
+    compact_columns = sorted(profile_columns.intersection(raw_pbp.columns))
+    frame = raw_pbp.loc[:, compact_columns].copy().reset_index(drop=True)
     frame["_audit_row_id"] = np.arange(len(frame), dtype=np.int64)
     frame["season"] = pd.to_numeric(frame["season"], errors="coerce")
     frame["week"] = pd.to_numeric(frame["week"], errors="coerce")
