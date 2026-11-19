@@ -217,6 +217,7 @@ def audit_selected_event_distributions(
                     "selected_source": source, "selected_pool_rows": int(len(pool)),
                     "tier_counts": tier_counts,
                     "required_fields_all_non_null": complete_fields,
+                    "missing_required_fields": [field for field in spec["required"] if field not in complete_fields],
                     "execution_gate": _EVENT_EXECUTION_GATES[event],
                 }
                 checks.append(check)
