@@ -19,15 +19,19 @@ except ImportError:  # package-style import
 # Player attribution and descriptive flags are profiled but not required.
 _REQUIRED = {
     "field_goal": ("field_goal_result", "kick_distance"),
-    "punt": ("punt_blocked", "kick_distance", "return_yards"),
+    "punt": ("punt_blocked", "kick_distance", "return_yards", "return_touchdown",
+             "punt_inside_twenty", "punt_in_endzone", "punt_out_of_bounds",
+             "punt_downed", "punt_fair_catch"),
     # nflverse raw PBP uses return_yards/touchback rather than the
     # kickoff_return_yards/kickoff_touchback names in the exploratory spec.
-    "kickoff": ("kick_distance", "kickoff_return_yards", "kickoff_touchback"),
+    "kickoff": ("kick_distance", "kickoff_return_yards", "kickoff_touchback",
+                "kickoff_in_endzone", "kickoff_out_of_bounds", "kickoff_downed",
+                "kickoff_fair_catch", "return_touchdown"),
     "extra_point": ("extra_point_result",),
     "two_point": ("two_point_conv_result",),
     "penalty": ("penalty_type", "penalty_yards", "penalty_team"),
-    "interception": ("return_yards",),
-    "fumble_lost": ("fumble_recovery_1_team", "return_yards"),
+    "interception": ("return_yards", "return_touchdown"),
+    "fumble_lost": ("fumble_recovery_1_team", "return_yards", "return_touchdown"),
 }
 _NUMERIC = {
     "kick_distance", "return_yards", "touchback", "punt_blocked",
@@ -125,7 +129,7 @@ def audit_target_pool_outcomes(
     structural = {"season", "week", "game_date", "play_type"}
     for event in selected:
         structural.add(_EVENT_SPECS[event]["team_col"])
-        structural.update(_EVENT_SPECS[event]["mask_columns"])
+        structural.update(_EVENT_SPECS[event]["mask_columns"])\n        structural.update(_EVENT_SPECS[event]["nonnull"])
     missing_structural = structural - set(raw_pbp.columns)
     if missing_structural:
         raise ValueError(f"raw_pbp missing structural columns: {sorted(missing_structural)}")
