@@ -19,8 +19,14 @@ def _rows():
                 "two_point_conv_result": "success", "penalty": 0,
                 "penalty_type": "Offensive Holding", "penalty_yards": 10,
                 "interception": 0, "interception_player_id": "def1",
-                "fumble_lost": 0, "fumble_recovery_1_team": "GB",\n                "fumble_recovery_1_yards": 0,
-                "kick_distance": 42, "return_yards": 0, "touchback": 0,\n                "return_touchdown": 0, "punt_inside_twenty": 0,\n                "punt_in_endzone": 0, "punt_out_of_bounds": 0,\n                "punt_downed": 0, "punt_fair_catch": 0,\n                "kickoff_in_endzone": 0, "kickoff_out_of_bounds": 0,\n                "kickoff_downed": 0, "kickoff_fair_catch": 0,
+                "fumble_lost": 0, "fumble_recovery_1_team": "GB",
+                "fumble_recovery_1_yards": 0,
+                "kick_distance": 42, "return_yards": 0, "touchback": 0,
+                "return_touchdown": 0, "punt_inside_twenty": 0,
+                "punt_in_endzone": 0, "punt_out_of_bounds": 0,
+                "punt_downed": 0, "punt_fair_catch": 0,
+                "kickoff_in_endzone": 0, "kickoff_out_of_bounds": 0,
+                "kickoff_downed": 0, "kickoff_fair_catch": 0,
             }
             if event == "field_goal":
                 r["field_goal_attempt"] = 1
