@@ -48,7 +48,7 @@ _POS_ALIASES = {
     "WR": "WR", "TE": "TE",
 }
 _REQUIRED_PBP = {
-    "season", "week", "game_id", "game_date", "posteam", "action",
+    "season", "week", "game_id", "game_date", "posteam", "defteam", "action",
     "down_bucket", "distance_bucket", "field_bucket", "yards_gained",
 }
 _REQUIRED_PLAYERS = {
@@ -549,6 +549,7 @@ class _EmpiricalOutcomeIndex:
         self.frame = pbp_pre.reset_index(drop=True).copy()
         self.frame["action"] = self.frame["action"].astype("string").str.lower()
         self.frame["posteam"] = self.frame["posteam"].astype("string").fillna("")
+        self.frame["defteam"] = self.frame["defteam"].astype("string").fillna("")
         self.frame["_down"] = self.frame["down_bucket"].map(_bucket_down)
         self.frame["distance_bucket"] = self.frame["distance_bucket"].astype("string").fillna("none")
         self.frame["field_bucket"] = self.frame["field_bucket"].astype("string").fillna("none")
@@ -564,10 +565,14 @@ class _EmpiricalOutcomeIndex:
             self.maps[("team_sit", period)] = _group_index(
                 part, ["posteam", "action", "_down", "distance_bucket", "field_bucket"]
             )
+            self.maps[("defense_sit", period)] = _group_index(
+                part, ["defteam", "action", "_down", "distance_bucket", "field_bucket"]
+            )
             self.maps[("league_sit", period)] = _group_index(
                 part, ["action", "_down", "distance_bucket", "field_bucket"]
             )
             self.maps[("team_action", period)] = _group_index(part, ["posteam", "action"])
+            self.maps[("defense_action", period)] = _group_index(part, ["defteam", "action"])
             self.maps[("league_action", period)] = _group_index(part, ["action"])
         self.player_maps = {}
         for action, column in (("pass", "passer_player_id"), ("run", "rusher_player_id")):
@@ -584,7 +589,7 @@ class _EmpiricalOutcomeIndex:
         selected = int(rng.choice(indices, p=probs))
         return self.frame.iloc[selected]
 
-    def sample(self, team, action, down, distance, yardline_100, player_id, rng):
+    def sample(self, team, defense, action, down, distance, yardline_100, player_id, rng):
         down_b, dist_b, field_b = _situation_values(down, distance, yardline_100)
         player_pool = self.player_maps.get(action, {}).get((str(player_id),)) if player_id else None
         if player_pool is not None and len(player_pool) >= self.config.min_player_outcomes:
@@ -592,11 +597,15 @@ class _EmpiricalOutcomeIndex:
 
         checks = [
             ("team_recent_situation", "team_sit", "recent", (str(team), action, down_b, dist_b, field_b)),
+            ("defense_recent_situation", "defense_sit", "recent", (str(defense), action, down_b, dist_b, field_b)),
             ("team_full_situation", "team_sit", "full", (str(team), action, down_b, dist_b, field_b)),
+            ("defense_full_situation", "defense_sit", "full", (str(defense), action, down_b, dist_b, field_b)),
             ("league_recent_situation", "league_sit", "recent", (action, down_b, dist_b, field_b)),
             ("league_full_situation", "league_sit", "full", (action, down_b, dist_b, field_b)),
             ("team_recent_action", "team_action", "recent", (str(team), action)),
+            ("defense_recent_action", "defense_action", "recent", (str(defense), action)),
             ("team_full_action", "team_action", "full", (str(team), action)),
+            ("defense_full_action", "defense_action", "full", (str(defense), action)),
             ("league_recent_action", "league_action", "recent", (action,)),
             ("league_full_action", "league_action", "full", (action,)),
         ]
@@ -688,7 +697,7 @@ def _simulate_team(
             qb = _choose_role_player(team_profiles, team, "QB", rng, qb_usage)
             receiver = _choose_role_player(team_profiles, team, "REC", rng, rec_usage)
             row, source, pool_n = outcome_index.sample(
-                team, "pass", state["down"], state["distance"],
+                team, defense, "pass", state["down"], state["distance"],
                 state["yardline_100"], str(qb["player_id"]), rng,
             )
             qb_stats = stats[str(qb["player_id"])]
@@ -726,7 +735,7 @@ def _simulate_team(
         else:
             rusher = _choose_role_player(team_profiles, team, "RB", rng, rb_usage)
             row, source, pool_n = outcome_index.sample(
-                team, "run", state["down"], state["distance"],
+                team, defense, "run", state["down"], state["distance"],
                 state["yardline_100"], str(rusher["player_id"]), rng,
             )
             r_stats = stats[str(rusher["player_id"])]
