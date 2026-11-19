@@ -954,7 +954,7 @@ def simulate_matchup(
         "summary": summarize_statlines(statlines),
         "metadata": {
             "model": "drivesim2_empirical_statline_core",
-            "version": "0.1.2",
+            "version": "0.1.3",
             "target": {"season": int(target_season), "week": int(target_week),
                        "date": str(target_date), "home": str(home_team), "away": str(away_team)},
             "seed": int(seed),
