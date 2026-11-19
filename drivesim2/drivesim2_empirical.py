@@ -356,21 +356,29 @@ def _choose_role_player(
     pool = profiles.loc[profiles["team"].astype("string").eq(str(team))].copy()
     if role == "QB":
         pool = pool.loc[pool["position"].eq("QB")]
-        weight_col = "passer_plays_w"
-        if not (pd.to_numeric(pool[weight_col], errors="coerce").fillna(0).sum() > 0):
-            weight_col = "passing_yards_w"
+        weight_col, fallback_col = "passer_plays_w", "passing_yards_w"
     elif role == "RB":
         pool = pool.loc[pool["position"].isin(["RB", "QB", "WR"])]
-        weight_col = "rusher_plays_w"
-        if not (pd.to_numeric(pool[weight_col], errors="coerce").fillna(0).sum() > 0):
-            weight_col = "carries_w"
+        weight_col, fallback_col = "rusher_plays_w", "carries_w"
     elif role == "REC":
         pool = pool.loc[pool["position"].isin(["WR", "TE", "RB"])]
-        weight_col = "targets_pbp_w"
-        if not (pd.to_numeric(pool[weight_col], errors="coerce").fillna(0).sum() > 0):
-            weight_col = "targets_w"
+        weight_col, fallback_col = "targets_pbp_w", "targets_w"
     else:
         raise ValueError(f"Unknown player role: {role}")
+
+    # Small hand-built/test profiles may omit optional fallback columns. Treat
+    # an absent fallback as zero support and fail closed rather than KeyError.
+    if weight_col not in pool.columns:
+        pool[weight_col] = 0.0
+    primary_total = pd.to_numeric(
+        pool[weight_col], errors="coerce"
+    ).fillna(0.0).sum()
+    if primary_total <= 0 and fallback_col in pool.columns:
+        fallback_total = pd.to_numeric(
+            pool[fallback_col], errors="coerce"
+        ).fillna(0.0).sum()
+        if fallback_total > 0:
+            weight_col = fallback_col
     if pool.empty:
         raise SimulationDataError(f"No pregame {role} candidates for team {team}")
 
