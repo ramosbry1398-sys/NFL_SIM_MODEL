@@ -530,6 +530,55 @@ def _receiver_yard_factor(
     return float(np.clip(shrunk / max(1.0, baseline), 0.80, 1.20))
 
 
+def _outcome_reference(
+    outcomes: pd.DataFrame | None,
+    season: int,
+    week: int,
+    teams: tuple[str, str],
+    config: SimConfig,
+) -> pd.DataFrame:
+    """Weighted pregame reference rates from the archived outcome summary.
+
+    Raw PBP rows remain the source of simulated outcomes; this aggregate table
+    is retained as an independent calibration reference, never as synthetic
+    per-play data.
+    """
+    if outcomes is None or outcomes.empty:
+        return pd.DataFrame()
+    required = {
+        "season", "week", "posteam", "action", "sample_count", "mean_yards",
+        "completion_rate", "sack_rate", "interception_rate", "fumble_lost_rate",
+        "historical_td_rate", "historical_first_down_rate",
+    }
+    _require(outcomes, required, "team_situation_outcomes")
+    frame = _pregame(outcomes, season, week)
+    frame = frame.loc[frame["posteam"].astype("string").isin([str(t) for t in teams])].copy()
+    frame, _ = _recent_filter(frame, config.recent_weeks)
+    if frame.empty:
+        return pd.DataFrame()
+    frame["sample_count"] = pd.to_numeric(frame["sample_count"], errors="coerce").fillna(0.0)
+    frame["_weight"] = frame["sample_count"] * np.power(
+        config.recency_decay, frame["_age"].to_numpy(dtype=float)
+    )
+    metrics = [
+        "mean_yards", "completion_rate", "sack_rate", "interception_rate",
+        "fumble_lost_rate", "historical_td_rate", "historical_first_down_rate",
+    ]
+    rows = []
+    for (team, action), group in frame.groupby(["posteam", "action"], dropna=False):
+        weights = group["_weight"].to_numpy(dtype=float)
+        total = float(weights.sum())
+        if total <= 0:
+            continue
+        row = {"team": str(team), "action": str(action), "weighted_sample_count": total}
+        for metric in metrics:
+            values = pd.to_numeric(group[metric], errors="coerce").to_numpy(dtype=float)
+            valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+            row[metric] = float(np.average(values[valid], weights=weights[valid])) if valid.any() else np.nan
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def _new_player_stats(profile: pd.Series, sim_id: int) -> dict[str, Any]:
     row = {
         "simulation_id": int(sim_id),
@@ -590,6 +639,7 @@ def _simulate_team(
         "team": team, "opponent": defense, "simulated_scrimmage_plays": plays,
         "play_volume_source": volume_source, "play_call_sources": {},
         "outcome_sources": {}, "outcome_pool_min_n": None,
+        "action_counts": {"pass": 0, "run": 0},
         "team_turnovers": 0, "team_touchdowns": 0,
     }
 
@@ -600,6 +650,7 @@ def _simulate_team(
             target_season, target_week,
         )
         audit["play_call_sources"][call_source] = audit["play_call_sources"].get(call_source, 0) + 1
+        audit["action_counts"][action] += 1
         if action == "pass":
             qb = _choose_role_player(team_profiles, team, "QB", rng, qb_usage)
             receiver = _choose_role_player(team_profiles, team, "REC", rng, rec_usage)
@@ -678,6 +729,7 @@ def simulate_matchup(
     team_week_playcalling: pd.DataFrame,
     player_team_week_position: pd.DataFrame | None = None,
     pregame_roster: pd.DataFrame | None = None,
+    team_situation_outcomes: pd.DataFrame | None = None,
     config: SimConfig | None = None,
     seed: int = 20261119,
 ) -> dict[str, Any]:
@@ -733,9 +785,14 @@ def simulate_matchup(
     if statlines.empty:
         raise SimulationDataError("Simulation produced no player statlines")
     audit_frame = pd.DataFrame(all_audits)
+    outcome_reference = _outcome_reference(
+        team_situation_outcomes, int(target_season), int(target_week),
+        (str(home_team), str(away_team)), config,
+    )
     return {
         "statlines": statlines,
         "team_audit": audit_frame,
+        "outcome_reference": outcome_reference,
         "summary": summarize_statlines(statlines),
         "metadata": {
             "model": "drivesim2_empirical_statline_core",
@@ -748,6 +805,7 @@ def simulate_matchup(
             "outcome_source": "historical scrimmage_pbp empirical rows",
             "playcalling_source": "team_situation_playcalling with team_week and league backoff",
             "player_usage_source": "player_games pregame history plus team-position usage priors",
+            "outcome_calibration_reference": "team_situation_outcomes weighted pregame rates; raw PBP remains the sampled outcome source",
             "roster_policy": "pregame_roster" if pregame_roster is not None else "recent_participation_proxy",
             "special_teams_and_conversion_model": "not included in v0.1 statline core",
             "clock_and_exact_possession_model": "not included in v0.1 statline core",
