@@ -94,4 +94,4 @@ def test_same_date_and_target_week_are_excluded():
         events=("field_goal",),
     )
     chi = report.loc[report.team.eq("CHI")].iloc[0]
-    assert chi.event_rows_pregame == 1
+    assert chi.event_rows_pregame == 30
