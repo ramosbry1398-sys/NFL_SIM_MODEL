@@ -12,6 +12,7 @@ For every target game, both teams, and all eight event classes, it:
 - profiles distributions from the deduplicated union of historical rows that appear in selected pools;
 - reports categorical counts, numeric quantiles/ranges, missingness, non-integer numeric values, and non-binary values in fields treated as flags;
 - reports observed fumble recovery-team relationships and kickoff source aliases without asserting their meanings;
+- adds row-level co-occurrence diagnostics: return-yard sign/range versus touchdown flags, kickoff touchback/return flag combinations, punt fair-catch/return combinations, fumble recovery-yards versus return-yards comparisons, penalty first-down flag cross-tabs, and field-goal probability-bin outcomes;
 - keeps every event execution gate blocked pending separate state-transition/rules validation. Penalties remain blocked on the rule-decision layer.
 
 ## Run this single Colab cell
@@ -127,3 +128,16 @@ print("\nAUDIT LIMITATION:", report["global_note"])
 - The audit intentionally leaves all eight event execution gates blocked. Penalty accept/decline/offsetting and enforcement logic remains a separate rules problem.
 
 Return the printed output unchanged. Do not start simulations.
+
+
+## Added row-relationship diagnostics
+
+The current audit module also returns `row_relationship_checks` per event:
+- Field goals: descriptive made/blocked/missed counts by `fg_prob` bins. This does not establish that `fg_prob` is calibrated or should drive the result.
+- Punts and kickoffs: return-yard sign/range and touchdown co-occurrences; kickoff touchback/return flags; punt fair-catch/return flags.
+- Fumbles: side-by-side equality/difference counts for `fumble_recovery_1_yards` and `return_yards`. These fields must not be conflated without source-definition validation.
+- Penalties: cross-tabulation of `first_down_penalty` and `first_down`; neither flag is assumed to substitute for the other.
+- Interceptions: return-team versus defensive-team label relationships.
+- PATs and two-point attempts: explicit result category counts.
+
+All are diagnostic co-occurrences, not inferred NFL rules or execution approvals. The cell above is unchanged; rerun it to include these additional report fields.
