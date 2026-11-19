@@ -300,6 +300,7 @@ def audit_selected_event_distributions(
         "cutoff_policy": "prior season/week only AND strictly earlier game_date; all same-date rows excluded",
         "event_check_summary": check_summary,
         "event_distributions": event_reports,
+        "target_checks": checks,
         "penalty_note": "Penalty distributions are descriptive only; accept/decline/offsetting/no-play enforcement remains blocked.",
         "global_note": "Observed distributions and structural checks do not establish field meaning, legal rules, or correct simulated state transitions.",
     }
