@@ -2,7 +2,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drivesim2_empirical import SimConfig, SimulationDataError, simulate_matchup
+from drivesim2_empirical import (
+    SimConfig, SimulationDataError, _EmpiricalOutcomeIndex,
+    _attach_week_age, simulate_matchup,
+)
 
 
 def _outcomes():
@@ -194,3 +197,20 @@ def test_aggregated_outcomes_are_returned_as_pregame_calibration_reference():
     assert set(reference["team"]) == {"HOME", "AWAY"}
     assert set(reference["action"]) == {"pass", "run"}
     assert (reference["weighted_sample_count"] > 0).all()
+
+
+
+def test_outcome_sampler_uses_opponent_defense_situation_pool():
+    pbp, _, _, _, _ = _fixtures()
+    indexed = _attach_week_age(pbp)
+    sampler = _EmpiricalOutcomeIndex(
+        indexed,
+        SimConfig(recent_weeks=8, min_player_outcomes=1000, min_outcome_pool=5),
+    )
+    row, source, n = sampler.sample(
+        "NO_OFFENSE_HISTORY", "AWAY", "pass", 1, 10, 50,
+        "UNKNOWN_QB", np.random.default_rng(3),
+    )
+    assert source == "defense_recent_situation"
+    assert n >= 5
+    assert row["defteam"] == "AWAY"
