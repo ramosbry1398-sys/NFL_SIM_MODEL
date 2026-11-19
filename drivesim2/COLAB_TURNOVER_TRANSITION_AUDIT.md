@@ -119,5 +119,7 @@ print(audit["note"])
 
 - `fumble_recovery_1_yards` and `return_yards` are retained as separate fields; neither is substituted for the other.
 - A recovery team matching the fumbling team is not automatically a turnover.
+- On punts, `posteam` is the kicking team and `defteam` is the receiving team. The audit therefore classifies the actual `fumbled_1_team` separately from the play's posteam/defteam. A receiving-team fumble/muff recovered by the kicking team is labeled as a candidate, not silently treated as a normal offensive fumble.
+- The context labels are diagnostic candidates only; they do not adjudicate muff rules, kick possession, or legal recovery.
 - A defensive recovery or interception does not by itself establish the next legal snap state; out-of-bounds fumbles, muffed kicks, kicks recovered by the kicking team, and return touchdowns need distinct rules.
 - This is a descriptive audit, not a simulation, engine change, or execution approval.
