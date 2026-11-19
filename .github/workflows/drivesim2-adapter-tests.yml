@@ -24,6 +24,15 @@ on:
       - "drivesim2/test_research_adapter.py"
       - "drivesim2/special_event_sampler.py"
       - "drivesim2/test_special_event_sampler.py"
+      - "drivesim2/target_pool_outcome_audit.py"
+      - "drivesim2/test_target_pool_outcome_audit.py"
+      - "drivesim2/event_semantic_distribution_audit.py"
+      - "drivesim2/test_event_semantic_distribution_audit.py"
+      - "drivesim2/target_event_anomaly_audit.py"
+      - "drivesim2/test_target_event_anomaly_audit.py"
+      - "drivesim2/turnover_transition_audit.py"
+      - "drivesim2/test_turnover_transition_audit.py"
+      - ".github/workflows/drivesim2-adapter-tests.yml"
 
 jobs:
   adapter-unit-tests:
