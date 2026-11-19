@@ -661,8 +661,12 @@ class _PlayCallingIndex:
                 ("full", pd.Series(True, index=frame.index)),
             ):
                 part = frame.loc[mask].copy()
-                part["_weighted"] = part["play_count"] * np.power(
-                    config.recency_decay, part["_age"].to_numpy(dtype=float)
+                # Recent maps use recency weights; full-history maps retain
+                # raw counts so a sparse recent situation can still back off
+                # to a statistically supported historical tendency.
+                part["_weighted"] = (
+                    part["play_count"] * np.power(config.recency_decay, part["_age"].to_numpy(dtype=float))
+                    if period == "recent" else part["play_count"]
                 )
                 grouped = part.groupby(columns + ["action"], dropna=False)["_weighted"].sum().reset_index()
                 if columns:
