@@ -34,7 +34,7 @@ def _raw():
             "fumble_recovery_1_yards": 0, "return_yards": 0,
             "return_touchdown": 0, "td_team": None, "play_type": "punt",
         },
-    ], index=[100, 200, 300])
+    ], index=[100, 200, 300, 400])
 
 
 def _anomalies():
@@ -48,8 +48,8 @@ def _anomalies():
 
 def test_extracts_only_exact_turnover_rows_and_classifies_nullable_teams():
     result = build_turnover_transition_audit(_raw(), _anomalies())
-    assert len(result["rows"]) == 3
-    assert set(result["rows"]["_audit_row_index"]) == {100, 200, 300}
+    assert len(result["rows"]) == 4
+    assert set(result["rows"]["_audit_row_index"]) == {100, 200, 300, 400}
     counts = result["fumble_recovery_counts"].to_dict()
     assert counts["defteam"] == 1
     assert counts["same_team_as_fumbler"] == 1
