@@ -5,6 +5,24 @@ import pytest
 from drivesim2_empirical import SimConfig, SimulationDataError, simulate_matchup
 
 
+def _outcomes():
+    rows = []
+    for week in range(1, 11):
+        for team in ("HOME", "AWAY"):
+            for action in ("pass", "run"):
+                rows.append({
+                    "season": 2025, "week": week, "posteam": team, "action": action,
+                    "sample_count": 20, "mean_yards": 6.0,
+                    "completion_rate": 0.65 if action == "pass" else 0.0,
+                    "sack_rate": 0.04 if action == "pass" else 0.0,
+                    "interception_rate": 0.02 if action == "pass" else 0.0,
+                    "fumble_lost_rate": 0.01,
+                    "historical_td_rate": 0.04,
+                    "historical_first_down_rate": 0.25,
+                })
+    return pd.DataFrame(rows)
+
+
 def _fixtures():
     pbp_rows = []
     pg_rows = []
@@ -90,7 +108,8 @@ def test_new_core_is_seeded_and_generates_player_statlines():
         scrimmage_pbp=pbp, player_games=players,
         team_situation_playcalling=situation,
         team_week_playcalling=weekly,
-        player_team_week_position=positions, config=cfg, seed=123,
+        player_team_week_position=positions,
+        team_situation_outcomes=_outcomes(), config=cfg, seed=123,
     )
     a = simulate_matchup(**kwargs)
     b = simulate_matchup(**kwargs)
@@ -105,7 +124,7 @@ def test_passing_and_receiving_stats_remain_coherent():
     pbp, players, situation, weekly, positions = _fixtures()
     result = simulate_matchup(
         "HOME", "AWAY", 2025, 11, "2025-11-15", pbp, players,
-        situation, weekly, positions,
+        situation, weekly, positions, team_situation_outcomes=_outcomes(),
         config=SimConfig(n_simulations=2, min_player_outcomes=1000,
                          min_outcome_pool=5, recent_team_games=8),
         seed=7,
@@ -153,8 +172,25 @@ def test_optional_pregame_roster_restricts_player_pool():
     result = simulate_matchup(
         "HOME", "AWAY", 2025, 11, "2025-11-15", pbp, players,
         situation, weekly, positions, roster,
-        SimConfig(n_simulations=1, min_player_outcomes=1000,
-                  min_outcome_pool=5, recent_team_games=8),
+        team_situation_outcomes=_outcomes(),
+        config=SimConfig(n_simulations=1, min_player_outcomes=1000,
+                         min_outcome_pool=5, recent_team_games=8),
         seed=4,
     )
     assert not result["statlines"]["player_id"].str.endswith("_TE").any()
+
+
+
+def test_aggregated_outcomes_are_returned_as_pregame_calibration_reference():
+    pbp, players, situation, weekly, positions = _fixtures()
+    result = simulate_matchup(
+        "HOME", "AWAY", 2025, 11, "2025-11-15", pbp, players,
+        situation, weekly, positions, team_situation_outcomes=_outcomes(),
+        config=SimConfig(n_simulations=1, min_player_outcomes=1000,
+                         min_outcome_pool=5, recent_team_games=8),
+        seed=22,
+    )
+    reference = result["outcome_reference"]
+    assert set(reference["team"]) == {"HOME", "AWAY"}
+    assert set(reference["action"]) == {"pass", "run"}
+    assert (reference["weighted_sample_count"] > 0).all()
