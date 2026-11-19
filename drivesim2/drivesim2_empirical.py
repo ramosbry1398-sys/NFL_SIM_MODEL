@@ -815,12 +815,10 @@ def _simulate_team(
     defense: str,
     sim_id: int,
     profiles: pd.DataFrame,
-    pbp_pre: pd.DataFrame,
-    situation_playcalling: pd.DataFrame,
-    weekly_playcalling: pd.DataFrame,
-    position_week: pd.DataFrame | None,
-    target_season: int,
-    target_week: int,
+    play_index: _PlayCallingIndex,
+    outcome_index: _EmpiricalOutcomeIndex,
+    volume_index: _TeamPlayVolumeIndex,
+    position_usage_cache: dict[str, dict[str, dict[str, float]]],
     config: SimConfig,
     rng: np.random.Generator,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -829,10 +827,11 @@ def _simulate_team(
         raise SimulationDataError(f"No eligible pregame players for team {team}")
     stats = {str(r["player_id"]): _new_player_stats(r, sim_id)
              for _, r in team_profiles.iterrows()}
-    qb_usage = _position_usage(position_week, team, target_season, target_week, "targets", config)
-    rb_usage = _position_usage(position_week, team, target_season, target_week, "carries", config)
-    rec_usage = qb_usage
-    plays, volume_source = _sample_team_play_count(pbp_pre, team, config, rng)
+    usage = position_usage_cache.get(str(team), {})
+    qb_usage = usage.get("QB", {})
+    rb_usage = usage.get("RB", {})
+    rec_usage = usage.get("REC", {})
+    plays, volume_source = volume_index.sample(team, rng)
     state = {"down": 1, "distance": 10, "yardline_100": 75}
     audit = {
         "team": team, "opponent": defense, "simulated_scrimmage_plays": plays,
@@ -843,19 +842,17 @@ def _simulate_team(
     }
 
     for _ in range(plays):
-        action, call_source = _choose_action(
-            team, state["down"], state["distance"], state["yardline_100"],
-            situation_playcalling, weekly_playcalling, config, rng,
-            target_season, target_week,
+        action, call_source = play_index.choose(
+            team, state["down"], state["distance"], state["yardline_100"], rng,
         )
         audit["play_call_sources"][call_source] = audit["play_call_sources"].get(call_source, 0) + 1
         audit["action_counts"][action] += 1
         if action == "pass":
             qb = _choose_role_player(team_profiles, team, "QB", rng, qb_usage)
             receiver = _choose_role_player(team_profiles, team, "REC", rng, rec_usage)
-            row, source, pool_n = _sample_outcome(
-                pbp_pre, team, "pass", state["down"], state["distance"],
-                state["yardline_100"], str(qb["player_id"]), config, rng,
+            row, source, pool_n = outcome_index.sample(
+                team, "pass", state["down"], state["distance"],
+                state["yardline_100"], str(qb["player_id"]), rng,
             )
             qb_stats = stats[str(qb["player_id"])]
             rec_stats = stats[str(receiver["player_id"])]
@@ -891,9 +888,9 @@ def _simulate_team(
                 audit["team_turnovers"] += 1
         else:
             rusher = _choose_role_player(team_profiles, team, "RB", rng, rb_usage)
-            row, source, pool_n = _sample_outcome(
-                pbp_pre, team, "run", state["down"], state["distance"],
-                state["yardline_100"], str(rusher["player_id"]), config, rng,
+            row, source, pool_n = outcome_index.sample(
+                team, "run", state["down"], state["distance"],
+                state["yardline_100"], str(rusher["player_id"]), rng,
             )
             r_stats = stats[str(rusher["player_id"])]
             yards = int(round(_num(row.get("yards_gained"), _num(row.get("rushing_yards"), 0.0))))
@@ -966,15 +963,30 @@ def simulate_matchup(
     profiles = _make_profiles(
         player_games, pbp_pre, target_season, target_week, config, pregame_roster,
     )
+    # Build all empirical indexes once per matchup. This avoids repeatedly
+    # scanning hundreds of thousands of PBP rows for every simulated play.
+    play_index = _PlayCallingIndex(
+        team_situation_playcalling, team_week_playcalling,
+        int(target_season), int(target_week), config,
+    )
+    outcome_index = _EmpiricalOutcomeIndex(pbp_pre, config)
+    volume_index = _TeamPlayVolumeIndex(pbp_pre, config)
+    position_usage_cache = {}
+    for team in (str(home_team), str(away_team)):
+        position_usage_cache[team] = {
+            "QB": _position_usage(player_team_week_position, team, int(target_season), int(target_week), "targets", config),
+            "RB": _position_usage(player_team_week_position, team, int(target_season), int(target_week), "carries", config),
+            "REC": _position_usage(player_team_week_position, team, int(target_season), int(target_week), "targets", config),
+        }
+
     rng = np.random.default_rng(seed)
     all_rows: list[dict[str, Any]] = []
     all_audits: list[dict[str, Any]] = []
     for sim_id in range(config.n_simulations):
         for team, opponent in ((home_team, away_team), (away_team, home_team)):
             rows, audit = _simulate_team(
-                str(team), str(opponent), sim_id, profiles, pbp_pre,
-                team_situation_playcalling, team_week_playcalling,
-                player_team_week_position, int(target_season), int(target_week),
+                str(team), str(opponent), sim_id, profiles,
+                play_index, outcome_index, volume_index, position_usage_cache,
                 config, rng,
             )
             all_rows.extend(rows)
@@ -995,13 +1007,13 @@ def simulate_matchup(
         "summary": summarize_statlines(statlines),
         "metadata": {
             "model": "drivesim2_empirical_statline_core",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "target": {"season": int(target_season), "week": int(target_week),
                        "date": str(target_date), "home": str(home_team), "away": str(away_team)},
             "seed": int(seed),
             "n_simulations": int(config.n_simulations),
             "pregame_cutoff": f"season/week strictly before {target_season}/{target_week}",
-            "outcome_source": "historical scrimmage_pbp empirical rows",
+            "outcome_source": "historical scrimmage_pbp empirical rows; pre-indexed once per matchup with recency-weighted backoff",
             "playcalling_source": "team_situation_playcalling with team_week and league backoff",
             "player_usage_source": "player_games pregame history plus team-position usage priors",
             "outcome_calibration_reference": "team_situation_outcomes weighted pregame rates; raw PBP remains the sampled outcome source",
