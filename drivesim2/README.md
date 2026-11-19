@@ -1,13 +1,49 @@
-# NFL_SIM_MODEL
+# NFL_SIM_MODEL — DriveSim 2
 
-DriveSim 2 research code repository.
+DriveSim 2 is a research-first rebuild intended to generate believable
+NFL player statlines for prop projections. The project is not trying to
+perfectly replay every NFL rule before producing player outcomes.
 
-## Current state
+## Current development direction
 
-The Step 2 engine has been recovered from the Colab/Drive persistence work and is being moved here so the code can be inspected as normal source rather than reconstructed from notebook execution history.
+The new independent empirical core is:
 
-The current persisted engine artifact is **not yet considered validated**. In particular, its standalone import previously failed because `players_df` is referenced before being defined. That defect is intentionally not hidden.
+- `drivesim2_empirical.py`
+- `test_drivesim2_empirical.py`
+- `DRIVESIM2_EMPIRICAL_CORE_V0_1.md`
+- `COLAB_RUN_EMPIRICAL_CORE.md`
 
-Next work: inspect the engine as source, repair dependencies/interfaces, run compile/import/unit checks, then resume model creation and validation.
+It does not import or wrap the legacy engine. It uses the frozen research
+archive's team-week and team-situation play-calling tendencies, row-level
+historical scrimmage outcomes, player-level historical usage, and
+team-position usage priors to generate seeded player statline distributions.
 
-No production/Lovable changes are authorized by this repository.
+The immediate target is a 10-simulation smoke test for one game from the
+existing frozen 50-game manifest. This is not the 500-game validation batch.
+
+## Research archive
+
+The compact versioned archive is under
+`research_data/2026-11-18_v1`. Full parquet files remain in Google Drive at
+`NFL_Model/drivesim_v1_research/research_archive/2026-11-18_v1`.
+
+The committed archive includes team-week play calling, team-situation play
+calling, team-situation outcome references, player-team-week-position
+aggregates, game index, and schema manifest. The larger row-level scrimmage
+PBP and player-game parquet files remain in Drive.
+
+## Research branch and safety
+
+Current development branch:
+`research/drivesim2-adapter-preflight-v1`
+
+The frozen 50-game manifest is preserved. All changes are research-only.
+Canonical `main`, production database, publishing, and deployment are
+untouched. The 500-game batch remains separately gated.
+
+## Legacy engine
+
+The recovered legacy engine and its adapter/audit work remain in the
+repository as historical research artifacts. The new empirical statline core
+does not depend on them. Do not treat legacy engine readiness as a prerequisite
+for developing or validating the new core.
