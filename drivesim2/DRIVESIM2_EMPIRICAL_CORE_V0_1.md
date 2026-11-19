@@ -1,4 +1,4 @@
-# DriveSim 2 empirical statline core — v0.1.2
+# DriveSim 2 empirical statline core — v0.1.3
 
 ## Purpose
 
@@ -18,7 +18,7 @@ fidelity. Those mechanics can be added after the player outputs are measured.
 
 | Research artifact | Use in v0.1 |
 |---|---|
-| `scrimmage_pbp.parquet` (429,335 x 57) | Source of joint, row-level pass/run outcomes; sampled outcomes preserve observed yardage and event relationships |
+| `scrimmage_pbp.parquet` (429,335 x 57) | Source of joint, row-level pass/run outcomes; only credited rushing plays and attributable completions enter player outcome pools; legitimate negative yards remain eligible |
 | `team_situation_playcalling.csv.gz` | Primary team pass/run probabilities by down, distance, and field position |
 | `team_week_playcalling.csv.gz` | Team-level action fallback when a situation pool is sparse |
 | `team_situation_outcomes.csv.gz` | Independent pregame calibration reference for mean yards, completion, sack, turnover, TD, and first-down rates; not used to fabricate individual play rows |
@@ -49,14 +49,30 @@ player-identity table. Player identities and historical usage come from
    recency-weighted offense-team, opponent-defense, and league situation
    backoffs. Sampling
    indexes are built once per matchup, not rescanned for every simulated play.
-7. Allocate one completed pass consistently to both QB passing yards and
-   receiver receiving yards. TDs and receptions are assigned coherently.
-8. Return per-simulation player statlines, per-team source audits, and a
-   weighted pregame outcome-rate reference.
+7. Distinguish pass attempts from receiver targets. A pass attempt with no
+   identifiable receiver (for example, a throwaway) counts for the QB but does
+   not create a receiver target. Completed passes must have a receiver ID and
+   dedicated receiving-yard value before entering the outcome pool.
+8. Require a rusher ID and dedicated rushing-yard value for a sampled carry.
+   Use dedicated receiving/rushing yard columns for player attribution; do not
+   substitute generic play yards when a credited player-stat field is absent.
+9. Allocate each completed pass consistently to QB passing yards and receiver
+   receiving yards. TDs and receptions remain coherent.
+10. Return per-simulation player statlines, per-team source audits, and a
+    weighted pregame outcome-rate reference.
 
 ## Important safeguards
 
 - No target-game or target-week PBP rows are sampled.
+- Pass outcomes require an actual pass-attempt or sack event. Target attribution
+  requires a non-null receiver ID; completed passes without receiver identity or
+  dedicated receiving yards are excluded.
+- Run outcomes require a non-null rusher ID and dedicated rushing yards.
+- If an explicit `no_play` field exists, no-play rows are excluded. A generic
+  penalty flag is not used to discard all penalty-marked plays because accepted
+  penalties can accompany valid credited statistics; the compact 57-column
+  archive does not include the full raw penalty/no-play field set.
+- Legitimate negative rushing and receiving yards are preserved.
 - No synthetic yardage or generic 50/50 pass/run fallback is generated.
 - Insufficient empirical play support raises an error.
 - All simulation draws are seeded and repeatable.
@@ -94,7 +110,7 @@ player-identity table. Player identities and historical usage come from
 
 ## Files
 
-- `drivesim2_empirical.py`: independent simulation core (v0.1.2, pre-indexed offense/defense sampling)
+- `drivesim2_empirical.py`: independent simulation core (v0.1.3, pre-indexed offense/defense sampling with stat-attribution filters)
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
 - `COLAB_RUN_EMPIRICAL_CORE.md`: one-cell Colab smoke-test instructions
