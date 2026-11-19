@@ -138,7 +138,7 @@ display(result["outcome_reference"])
 print("\nSAVED TO:", out_dir)
 \`\`\`
 
-## What to inspect
+## v0.1.3 attribution corrections\n\nThe simulator now distinguishes QB pass attempts from receiver targets. Historical\npass attempts without an identified receiver remain QB attempts but do not create\ntargets. Completed passes require receiver identity and dedicated receiving yards.\nRun outcomes require a rusher ID and dedicated rushing yards. The output audit now\nreports pass attempts, targets, untargeted attempts, sacks, and credited carries.\nThe new output directory preserves the previous smoke-test files.\n\n## What to inspect
 
 - Did both teams receive plausible historical scrimmage-play volume?
 - Are QB attempts/completions and player targets plausible?
