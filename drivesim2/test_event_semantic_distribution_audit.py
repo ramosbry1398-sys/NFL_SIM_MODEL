@@ -103,3 +103,26 @@ def test_required_field_missing_after_sampler_weak_filter_is_reported():
     kc = next(row for row in result["target_checks"] if row["team"] == "KC")
     assert kc["selected_pool_rows"] == 2
     assert kc["missing_required_fields"] == ["fumble_recovery_1_yards"]
+
+
+
+def test_kickoff_touchback_return_relationships_are_reported_not_interpreted():
+    result = audit_selected_event_distributions(
+        _fixture(), _targets(), recent_weeks=8, min_sample=2,
+        events=("kickoff",),
+    )
+    checks = result["event_distributions"]["kickoff"]["row_relationship_checks"]
+    assert checks["kickoff_flag_relationships"]["touchback_rows"] == 1
+    assert checks["kickoff_flag_relationships"]["touchback_with_nonzero_return_yards"] == 1
+    assert "not inferred" in checks["return_yards_profile"]["note"]
+
+
+def test_fumble_recovery_yards_are_compared_with_return_yards_not_conflated():
+    result = audit_selected_event_distributions(
+        _fixture(), _targets(), recent_weeks=8, min_sample=2,
+        events=("fumble_lost",),
+    )
+    checks = result["event_distributions"]["fumble_lost"]["row_relationship_checks"]
+    assert checks["fumble_yard_field_comparison"]["rows_with_both_fields"] == 2
+    assert checks["fumble_yard_field_comparison"]["equal_values"] == 0
+    assert checks["fumble_yard_field_comparison"]["different_values"] == 2
