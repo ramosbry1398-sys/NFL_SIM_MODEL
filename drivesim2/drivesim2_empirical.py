@@ -321,20 +321,48 @@ def _choose_role_player(
     if pool.empty:
         raise SimulationDataError(f"No pregame {role} candidates for team {team}")
 
-    position_usage = position_usage or {}
-    if position_usage:
-        pos_weights = np.asarray([position_usage.get(p, 0.0) for p in pool["position"]], dtype=float)
-        if pos_weights.sum() > 0:
-            player_weights = pd.to_numeric(pool[weight_col], errors="coerce").fillna(0.0).to_numpy(dtype=float)
-            player_weights = np.where(player_weights > 0, player_weights, 0.05)
-            combined = player_weights * np.maximum(pos_weights, 0.0)
-            if combined.sum() > 0:
-                return _weighted_choice(pool, combined, rng)
+    # Keep player selection conditional on demonstrated role usage. A position
+    # prior allocates volume BETWEEN positions; it must not create artificial
+    # usage for an individual player with no role history.
+    player_weights = pd.to_numeric(
+        pool[weight_col], errors="coerce"
+    ).fillna(0.0).to_numpy(dtype=float)
+    player_weights = np.where(
+        np.isfinite(player_weights) & (player_weights > 0), player_weights, 0.0
+    )
+    pool = pool.loc[player_weights > 0].copy()
+    player_weights = player_weights[player_weights > 0]
+    if pool.empty or player_weights.sum() <= 0:
+        raise SimulationDataError(
+            f"No player-level {role} usage support for team {team}; "
+            "refusing to sample a zero-usage player"
+        )
 
-    weights = pd.to_numeric(pool[weight_col], errors="coerce").fillna(0.0).to_numpy(dtype=float)
-    if weights.sum() <= 0 and "offense_pct_w" in pool:
-        weights = pd.to_numeric(pool["offense_pct_w"], errors="coerce").fillna(0.0).to_numpy(dtype=float)
-    return _weighted_choice(pool, weights, rng)
+    position_usage = position_usage or {}
+    usable_position_weights = {}
+    if position_usage:
+        for position, group in pool.groupby("position", sort=False):
+            prior = _num(position_usage.get(position, 0.0))
+            if prior > 0 and not group.empty:
+                usable_position_weights[str(position)] = prior
+
+    if usable_position_weights:
+        # Hierarchical allocation preserves the observed position mix, then
+        # distributes that position's volume among players by their own usage.
+        positions = list(usable_position_weights)
+        chosen_position = str(_weighted_choice(
+            pd.DataFrame({"position": positions}),
+            [usable_position_weights[p] for p in positions],
+            rng,
+        )["position"])
+        within_position = pool.loc[pool["position"].astype("string").eq(chosen_position)]
+        within_weights = pd.to_numeric(
+            within_position[weight_col], errors="coerce"
+        ).fillna(0.0).to_numpy(dtype=float)
+        return _weighted_choice(within_position, within_weights, rng)
+
+    # If no usable position prior exists, use player-level empirical role usage.
+    return _weighted_choice(pool, player_weights, rng)
 
 
 def _situation_values(down: int, distance: int, yardline_100: int) -> tuple[str, str, str]:
