@@ -1,4 +1,4 @@
-# DriveSim 2 empirical statline core — v0.1
+# DriveSim 2 empirical statline core — v0.1.1
 
 ## Purpose
 
@@ -46,7 +46,8 @@ player-identity table. Player identities and historical usage come from
    team-position usage shares as a stabilizing prior.
 6. Sample actual historical play rows. Prefer the selected player's own
    historical passer/rusher pool when it has adequate support; otherwise use
-   recency-weighted team/situation and league/situation backoffs.
+   recency-weighted team/situation and league/situation backoffs. Sampling
+   indexes are built once per matchup, not rescanned for every simulated play.
 7. Allocate one completed pass consistently to both QB passing yards and
    receiver receiving yards. TDs and receptions are assigned coherently.
 8. Return per-simulation player statlines, per-team source audits, and a
@@ -92,7 +93,7 @@ player-identity table. Player identities and historical usage come from
 
 ## Files
 
-- `drivesim2_empirical.py`: independent simulation core
+- `drivesim2_empirical.py`: independent simulation core (v0.1.1, pre-indexed sampling)
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
 - `COLAB_RUN_EMPIRICAL_CORE.md`: one-cell Colab smoke-test instructions
