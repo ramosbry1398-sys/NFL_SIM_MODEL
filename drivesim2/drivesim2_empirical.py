@@ -50,6 +50,8 @@ _POS_ALIASES = {
 _REQUIRED_PBP = {
     "season", "week", "game_id", "game_date", "posteam", "defteam", "action",
     "down_bucket", "distance_bucket", "field_bucket", "yards_gained",
+    "pass_attempt", "sack", "complete_pass", "receiver_player_id",
+    "rusher_player_id", "rushing_yards", "receiving_yards",
 }
 _REQUIRED_PLAYERS = {
     "season", "week", "team", "player_id", "position_clean",
@@ -85,6 +87,48 @@ def _flag(row: pd.Series, column: str) -> bool:
 def _position(value: Any) -> str:
     raw = str(value).strip().upper()
     return _POS_ALIASES.get(raw, raw)
+
+
+def _eligible_scrimmage_rows(frame: pd.DataFrame) -> pd.DataFrame:
+    """Keep only stat-attributable live pass/run outcomes.
+
+    Pass attempts without a receiver remain eligible (throwaways and some
+    interceptions), but they do not create a target. Completed passes must
+    identify a receiver and have dedicated receiving yards. Runs must identify
+    a rusher and have dedicated rushing yards. Negative yards remain valid.
+    """
+    if frame.empty:
+        return frame.copy()
+
+    out = frame.copy()
+    action = out["action"].astype("string").str.lower()
+    if "no_play" in out.columns:
+        no_play = out["no_play"].fillna(0).astype(bool)
+        out = out.loc[~no_play].copy()
+        action = out["action"].astype("string").str.lower()
+
+    if "play_type" in out.columns:
+        non_live_types = out["play_type"].astype("string").str.lower().isin(
+            ["no_play", "penalty", "timeout", "qb_spike"]
+        )
+        out = out.loc[~non_live_types].copy()
+        action = out["action"].astype("string").str.lower()
+
+    is_pass = action.eq("pass")
+    is_run = action.eq("run")
+    pass_attempt = pd.to_numeric(out["pass_attempt"], errors="coerce").fillna(0).eq(1)
+    sack = pd.to_numeric(out["sack"], errors="coerce").fillna(0).eq(1)
+    completed = pd.to_numeric(out["complete_pass"], errors="coerce").fillna(0).eq(1)
+    has_receiver = out["receiver_player_id"].notna()
+    has_rusher = out["rusher_player_id"].notna()
+    has_rushing_yards = pd.to_numeric(out["rushing_yards"], errors="coerce").notna()
+    has_receiving_yards = pd.to_numeric(out["receiving_yards"], errors="coerce").notna()
+
+    valid_pass = is_pass & (pass_attempt | sack)
+    valid_pass &= ~(completed & ~(has_receiver & has_receiving_yards))
+    valid_run = is_run & has_rusher & has_rushing_yards
+
+    return out.loc[valid_pass | valid_run].copy()
 
 
 def _week_key(frame: pd.DataFrame) -> pd.Series:
@@ -201,8 +245,7 @@ def _make_profiles(
 
     # Player-specific empirical play outcomes and role volume are derived only
     # from pregame PBP rows. The actual target-week player IDs are never sampled.
-    pbp_pre = _pregame(pbp, season, week)
-    pbp_pre = pbp_pre.loc[pbp_pre["action"].astype("string").str.lower().isin(["pass", "run"])].copy()
+    pbp_pre = _eligible_scrimmage_rows(_pregame(pbp, season, week))
     pbp_pre["posteam"] = pbp_pre["posteam"].astype("string")
     pbp_pre["_week_key"] = _week_key(pbp_pre).astype(int)
     recent_pbp, _ = _recent_filter(pbp_pre, config.roster_lookback_weeks)
@@ -212,9 +255,19 @@ def _make_profiles(
         recent_pbp["_rusher"] = recent_pbp.get("rusher_player_id", pd.Series(index=recent_pbp.index, dtype="string")).astype("string")
         recent_pbp["_receiver"] = recent_pbp.get("receiver_player_id", pd.Series(index=recent_pbp.index, dtype="string")).astype("string")
         recent_pbp["_pw"] = np.power(config.recency_decay, recent_pbp["_age"].to_numpy(dtype=float))
-        pass_counts = recent_pbp.loc[recent_pbp["action"].eq("pass")].groupby(["posteam", "_passer"])["_pw"].sum()
-        rush_counts = recent_pbp.loc[recent_pbp["action"].eq("run")].groupby(["posteam", "_rusher"])["_pw"].sum()
-        target_counts = recent_pbp.loc[recent_pbp["action"].eq("pass")].groupby(["posteam", "_receiver"])["_pw"].sum()
+        pass_counts = recent_pbp.loc[
+            recent_pbp["action"].eq("pass")
+            & pd.to_numeric(recent_pbp["pass_attempt"], errors="coerce").fillna(0).eq(1)
+        ].groupby(["posteam", "_passer"])["_pw"].sum()
+        rush_counts = recent_pbp.loc[
+            recent_pbp["action"].eq("run")
+            & recent_pbp["rusher_player_id"].notna()
+            & pd.to_numeric(recent_pbp["rushing_yards"], errors="coerce").notna()
+        ].groupby(["posteam", "_rusher"])["_pw"].sum()
+        target_counts = recent_pbp.loc[
+            recent_pbp["action"].eq("pass")
+            & recent_pbp["receiver_player_id"].notna()
+        ].groupby(["posteam", "_receiver"])["_pw"].sum()
         profiles["_pid"] = profiles["player_id"].astype("string")
         profiles["_team"] = profiles["team"].astype("string")
         profiles["passer_plays_w"] = [
@@ -574,7 +627,9 @@ class _EmpiricalOutcomeIndex:
 
     def __init__(self, pbp_pre: pd.DataFrame, config: SimConfig):
         self.config = config
-        self.frame = pbp_pre.reset_index(drop=True).copy()
+        self.frame = _eligible_scrimmage_rows(pbp_pre).reset_index(drop=True).copy()
+        if self.frame.empty:
+            raise SimulationDataError("No eligible stat-attributable pass/run outcome rows")
         self.frame["action"] = self.frame["action"].astype("string").str.lower()
         self.frame["posteam"] = self.frame["posteam"].astype("string").fillna("")
         self.frame["defteam"] = self.frame["defteam"].astype("string").fillna("")
@@ -656,7 +711,7 @@ class _TeamPlayVolumeIndex:
 
     def __init__(self, pbp_pre: pd.DataFrame, config: SimConfig):
         self.config = config
-        rows = pbp_pre.loc[pbp_pre["action"].astype("string").str.lower().isin(["pass", "run"])]
+        rows = _eligible_scrimmage_rows(pbp_pre)
         counts = rows.groupby(["season", "week", "game_id", "posteam"]).size().rename("plays").reset_index()
         if counts.empty:
             raise SimulationDataError("No historical team play-volume data available")
@@ -712,6 +767,8 @@ def _simulate_team(
         "play_volume_source": volume_source, "play_call_sources": {},
         "outcome_sources": {}, "outcome_pool_min_n": None,
         "action_counts": {"pass": 0, "run": 0},
+        "pass_attempts": 0, "targets": 0, "untargeted_pass_attempts": 0,
+        "sacks_taken": 0, "credited_carries": 0,
         "team_turnovers": 0, "team_touchdowns": 0,
     }
 
@@ -723,24 +780,41 @@ def _simulate_team(
         audit["action_counts"][action] += 1
         if action == "pass":
             qb = _choose_role_player(team_profiles, team, "QB", rng, qb_usage)
-            receiver = _choose_role_player(team_profiles, team, "REC", rng, rec_usage)
             row, source, pool_n = outcome_index.sample(
                 team, defense, "pass", state["down"], state["distance"],
                 state["yardline_100"], str(qb["player_id"]), rng,
             )
             qb_stats = stats[str(qb["player_id"])]
-            rec_stats = stats[str(receiver["player_id"])]
             sack = _flag(row, "sack")
-            attempt = _flag(row, "pass_attempt") or _flag(row, "complete_pass") or _flag(row, "incomplete_pass") or _flag(row, "interception")
+            attempt = _flag(row, "pass_attempt")
             completed = _flag(row, "complete_pass") and not _flag(row, "interception")
+            has_target = pd.notna(row.get("receiver_player_id"))
+            if completed and not has_target:
+                raise SimulationDataError(
+                    "Completed pass outcome has no identifiable receiver; "
+                    "outcome-pool eligibility filter failed"
+                )
             turnover = _flag(row, "interception") or _flag(row, "fumble_lost")
             touchdown = _flag(row, "pass_touchdown") or (_flag(row, "touchdown") and completed)
-            yards = int(round(_num(row.get("yards_gained"), _num(row.get("passing_yards"), 0.0))))
+            yards = int(round(_num(
+                row.get("receiving_yards"),
+                _num(row.get("yards_gained"), 0.0),
+            )))
+            rec_stats = None
+            if has_target:
+                receiver = _choose_role_player(team_profiles, team, "REC", rng, rec_usage)
+                rec_stats = stats[str(receiver["player_id"])]
             if sack:
                 qb_stats["sacks_taken"] += 1
+                audit["sacks_taken"] += 1
             elif attempt:
                 qb_stats["pass_attempts"] += 1
-                rec_stats["targets"] += 1
+                audit["pass_attempts"] += 1
+                if has_target:
+                    rec_stats["targets"] += 1
+                    audit["targets"] += 1
+                else:
+                    audit["untargeted_pass_attempts"] += 1
                 if completed:
                     qb_stats["completions"] += 1
                     rec_stats["receptions"] += 1
@@ -754,7 +828,7 @@ def _simulate_team(
                 if _flag(row, "interception"):
                     qb_stats["interceptions"] += 1
             if _flag(row, "fumble_lost"):
-                (rec_stats if completed else qb_stats)["fumbles_lost"] += 1
+                (rec_stats if completed and rec_stats is not None else qb_stats)["fumbles_lost"] += 1
             first_down = _flag(row, "first_down") or (completed and yards >= state["distance"])
             if touchdown:
                 audit["team_touchdowns"] += 1
@@ -767,10 +841,11 @@ def _simulate_team(
                 state["yardline_100"], str(rusher["player_id"]), rng,
             )
             r_stats = stats[str(rusher["player_id"])]
-            yards = int(round(_num(row.get("yards_gained"), _num(row.get("rushing_yards"), 0.0))))
+            yards = int(round(_num(row.get("rushing_yards"))))
             turnover = _flag(row, "fumble_lost")
             touchdown = _flag(row, "rush_touchdown") or (_flag(row, "touchdown") and not turnover)
             r_stats["carries"] += 1
+            audit["credited_carries"] += 1
             r_stats["rushing_yards"] += yards
             if touchdown:
                 r_stats["rushing_tds"] += 1
@@ -822,11 +897,9 @@ def simulate_matchup(
 
     pbp_pre = _pregame(scrimmage_pbp, target_season, target_week)
     pbp_pre = pbp_pre.loc[
-        pbp_pre["action"].astype("string").str.lower().isin(["pass", "run"])
-        & pbp_pre["season_type"].astype("string").str.upper().eq("REG")
-    ].copy() if "season_type" in pbp_pre else pbp_pre.loc[
-        pbp_pre["action"].astype("string").str.lower().isin(["pass", "run"])
-    ].copy()
+        pbp_pre["season_type"].astype("string").str.upper().eq("REG")
+    ].copy() if "season_type" in pbp_pre else pbp_pre.copy()
+    pbp_pre = _eligible_scrimmage_rows(pbp_pre)
     if pbp_pre.empty:
         raise SimulationDataError("No pregame empirical scrimmage plays available")
 
