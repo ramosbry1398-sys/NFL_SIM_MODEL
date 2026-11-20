@@ -9,6 +9,11 @@ from __future__ import annotations
 from typing import Any
 import pandas as pd
 
+try:
+    from drive_decision_index import _classify
+except ImportError:
+    from .drive_decision_index import _classify
+
 
 def _series(frame: pd.DataFrame, name: str, default=None) -> pd.Series:
     if name in frame.columns:
@@ -22,6 +27,79 @@ def _numeric(frame: pd.DataFrame, name: str) -> pd.Series:
 
 def _team(frame: pd.DataFrame, name: str) -> pd.Series:
     return _series(frame, name).astype("string")
+
+
+def _next_live_scrimmage_audit(raw_pbp: pd.DataFrame, turnovers: pd.DataFrame) -> pd.DataFrame:
+    required = {"game_id", "play_id", "posteam", "defteam", "return_touchdown"}
+    missing = required - set(raw_pbp.columns)
+    if missing:
+        raise ValueError(
+            f"raw_pbp missing sequence columns for turnover audit: {sorted(missing)}"
+        )
+    frame = raw_pbp.copy()
+    frame["_sequence_play_id"] = pd.to_numeric(frame["play_id"], errors="coerce")
+    frame["_sequence_action"] = _classify(frame)
+    live = frame.loc[
+        frame["_sequence_action"].isin(["pass", "run"])
+        & frame["_sequence_play_id"].notna()
+    ].sort_values(["game_id", "_sequence_play_id"], kind="stable")
+
+    groups = {
+        game_id: group.reset_index(drop=True)
+        for game_id, group in live.groupby("game_id", sort=False)
+    }
+    rows = []
+    for event in turnovers.to_dict("records"):
+        base = {
+            "_audit_row_index": event["_audit_row_index"],
+            "audit_event": event["audit_event"],
+            "next_live_play_status": None,
+            "next_live_play_id": pd.NA,
+            "next_posteam": pd.NA,
+            "next_yardline_100": pd.NA,
+            "next_qtr": pd.NA,
+            "next_game_seconds_remaining": pd.NA,
+            "next_possession_relation": "other_or_missing",
+        }
+        if _numeric(pd.DataFrame([event]), "return_touchdown").eq(1).fillna(False).iloc[0]:
+            base["next_live_play_status"] = "skipped_return_touchdown"
+            rows.append(base)
+            continue
+        event_play_id = pd.to_numeric(
+            pd.Series([event.get("play_id")]), errors="coerce"
+        ).iloc[0]
+        game_id = event.get("game_id")
+        if pd.isna(event_play_id) or pd.isna(game_id):
+            base["next_live_play_status"] = "missing_sequence_key"
+            rows.append(base)
+            continue
+        group = groups.get(game_id)
+        if group is None:
+            base["next_live_play_status"] = "no_later_live_scrimmage"
+            rows.append(base)
+            continue
+        ids = group["_sequence_play_id"].to_numpy(dtype=float)
+        position = int(ids.searchsorted(float(event_play_id), side="right"))
+        if position >= len(group):
+            base["next_live_play_status"] = "no_later_live_scrimmage"
+            rows.append(base)
+            continue
+        next_row = group.iloc[position]
+        next_team = next_row.get("posteam")
+        base.update({
+            "next_live_play_status": "found",
+            "next_live_play_id": next_row.get("play_id", pd.NA),
+            "next_posteam": next_team,
+            "next_yardline_100": next_row.get("yardline_100", pd.NA),
+            "next_qtr": next_row.get("qtr", pd.NA),
+            "next_game_seconds_remaining": next_row.get("game_seconds_remaining", pd.NA),
+        })
+        if pd.notna(next_team) and str(next_team) == str(event.get("defteam")):
+            base["next_possession_relation"] = "next_scrimmage_defteam"
+        elif pd.notna(next_team) and str(next_team) == str(event.get("posteam")):
+            base["next_possession_relation"] = "next_scrimmage_posteam"
+        rows.append(base)
+    return pd.DataFrame(rows)
 
 
 def build_turnover_transition_audit(
@@ -144,6 +222,7 @@ def build_turnover_transition_audit(
             _team(interceptions, "td_team").eq(_team(interceptions, "defteam"))
         )
 
+    sequence = _next_live_scrimmage_audit(raw_pbp, audit)
     fumble_counts = (
         fumbles["recovery_team_relation"].value_counts(dropna=False)
         if not fumbles.empty else pd.Series(dtype="int64")
@@ -179,10 +258,17 @@ def build_turnover_transition_audit(
             if not fumbles.empty else pd.Series(dtype="int64")
         ),
         "interception_return_team_counts": interception_counts,
+        "next_live_scrimmage": sequence,
+        "next_live_scrimmage_counts": (
+            sequence["next_possession_relation"].value_counts(dropna=False)
+            if not sequence.empty else pd.Series(dtype="int64")
+        ),
         "note": (
             "Descriptive PBP relationships only. Recovery-yard and return-yard "
             "fields are kept separate. The report does not determine legal "
             "possession after an out-of-bounds fumble, muff, kick recovery, or "
-            "return, and does not approve event execution."
+            "return, and does not approve event execution. The next live "
+            "scrimmage row is reported for non-return-touchdown turnovers as "
+            "an observed sequence diagnostic, not a rule-based inferred spot."
         ),
     }
