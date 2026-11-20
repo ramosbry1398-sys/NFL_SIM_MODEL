@@ -151,7 +151,8 @@ def _pregame_outcome_pool(
     pool = _eligible_scrimmage_rows(pregame)
     if pool.empty:
         raise ValueError("no pregame eligible scrimmage outcome rows remain")
-    return pool
+    keep = [column for column in pool.columns if column in _OUTCOME_POOL_REQUIRED]
+    return pool.loc[:, keep].copy()
 
 
 def build_empirical_game_bundle(
