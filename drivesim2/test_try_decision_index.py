@@ -11,14 +11,14 @@ def _pbp():
         rows.append({
             "season": 2025, "season_type": "REG", "week": week,
             "game_id": f"G{week}", "play_id": 10, "posteam": "HOME",
-            "qtr": 1, "extra_point_attempt": int(week % 2 == 1),
-            "two_point_attempt": int(week % 2 == 0),
+            "qtr": 1, "extra_point_attempt": 1,
+            "two_point_attempt": 0,
         })
         rows.append({
             "season": 2025, "season_type": "REG", "week": week,
             "game_id": f"G{week}", "play_id": 11, "posteam": "AWAY",
-            "qtr": 1, "extra_point_attempt": int(week % 2 == 0),
-            "two_point_attempt": int(week % 2 == 1),
+            "qtr": 1, "extra_point_attempt": 0,
+            "two_point_attempt": 1,
         })
     return pd.DataFrame(rows)
 
