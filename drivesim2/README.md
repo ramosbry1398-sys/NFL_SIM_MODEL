@@ -42,8 +42,8 @@ The new research-only game-model components are:
 - `special_transition_index.py` / `test_special_transition_index.py`:
   resolves punts and field goals from observed next-live-play continuations.
   Made field goals enter the kickoff phase; missed field goals and punts use
-  the observed next offense/spot. A blocked punt recovered by the kicking team
-  uses observed next down/distance.
+  the observed next offense/spot. A blocked punt or blocked field goal
+  recovered by the kicking team uses observed next down/distance.
 - `drive_decision_index.py` / `test_drive_decision_index.py`: learns
   pregame situation-conditioned pass/run/punt/field-goal decision frequencies
   from raw PBP. It excludes no-play rows, fails closed below the configured
