@@ -4,7 +4,7 @@ import pytest
 from event_transitions import EventResolution
 from game_loop import EmpiricalGameLoop, GameLoopError
 from game_model_context import EmpiricalGameContext, GameModelConfig
-from game_state import GameStateError
+from game_state import GameState, GameStateError
 from scrimmage_outcome_adapter import resolve_scrimmage_outcome
 from try_outcome_adapter import resolve_try_outcome
 
