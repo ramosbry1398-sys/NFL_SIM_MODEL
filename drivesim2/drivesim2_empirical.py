@@ -36,6 +36,23 @@ class SimConfig:
     min_plays_per_team: int = 35
     max_plays_per_team: int = 90
 
+    def __post_init__(self) -> None:
+        integer_fields = (
+            "n_simulations", "recent_weeks", "recent_team_games",
+            "min_situation_plays", "min_outcome_pool", "min_player_outcomes",
+            "roster_lookback_weeks", "min_plays_per_team", "max_plays_per_team",
+        )
+        for field_name in integer_fields:
+            value = getattr(self, field_name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{field_name} must be a positive integer")
+        if isinstance(self.recency_decay, bool) or not np.isfinite(self.recency_decay) or not 0 < self.recency_decay <= 1:
+            raise ValueError("recency_decay must be finite and in (0, 1]")
+        if isinstance(self.receiver_efficiency_shrinkage, bool) or not np.isfinite(self.receiver_efficiency_shrinkage) or self.receiver_efficiency_shrinkage < 0:
+            raise ValueError("receiver_efficiency_shrinkage must be finite and non-negative")
+        if self.min_plays_per_team > self.max_plays_per_team:
+            raise ValueError("min_plays_per_team cannot exceed max_plays_per_team")
+
 
 _STAT_COLUMNS = (
     "pass_attempts", "completions", "passing_yards", "passing_tds",
