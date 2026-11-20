@@ -150,10 +150,12 @@ def _restore_rush_attempt_from_raw(
     """
     if "rush_attempt" in scrimmage_pbp.columns:
         return scrimmage_pbp
-    if raw_pbp is None or "rush_attempt" not in raw_pbp.columns:
+    if raw_pbp is None:
+        return scrimmage_pbp
+    if "rush_attempt" not in raw_pbp.columns:
         raise ValueError(
-            "scrimmage_pbp is missing rush_attempt and raw_pbp cannot restore it; "
-            "rebuild the enriched archive with the official raw rush_attempt field"
+            "scrimmage_pbp is missing rush_attempt and raw_pbp has no official "
+            "rush_attempt field; rebuild the enriched archive from the canonical source"
         )
 
     keys = [
@@ -340,7 +342,7 @@ def build_empirical_game_bundle_from_tables(
         raise ValueError("home_team and away_team must be distinct non-empty teams")
     sim_cfg = sim_config or SimConfig()
     pbp_pre = _pregame_outcome_pool(
-        scrimmage_pbp, target_season, target_week
+        scrimmage_pbp, target_season, target_week, raw_pbp=raw_pbp
     )
     profiles = _make_profiles(
         player_games,
