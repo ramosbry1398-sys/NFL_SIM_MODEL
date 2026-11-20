@@ -32,7 +32,7 @@ NextPhase = Literal[
 ]
 
 _EVENT_TYPES = {
-    "field_goal", "punt", "kickoff", "extra_point", "two_point",
+    "field_goal", "punt", "kickoff", "free_kick", "extra_point", "two_point",
     "interception", "fumble_lost", "turnover_on_downs", "touchdown",
     "safety", "penalty",
 }
