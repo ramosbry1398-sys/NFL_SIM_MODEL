@@ -62,6 +62,13 @@ The new research-only game-model components are:
   `try_outcome_adapter.py` / `test_try_outcome_adapter.py`: estimate
   extra-point versus two-point choice by team and period, then normalize the
   sampled conversion result and scoring.
+- `empirical_scrimmage_resolver.py` / `test_empirical_scrimmage_resolver.py`:
+  connects the situation decision index, player role selection, empirical
+  pass/run outcome index, play-clock sampler, and normalized state adapter.
+  It accumulates QB/RB/receiver statlines and preserves the empirical source
+  and support counts for every resolved scrimmage sample. It fails closed when
+  the decision index selects a punt or field goal because special-team
+  transition semantics are not yet resolved.
 
 The phase-aware loop and ordinary scrimmage adapter are now connected by a
 stable transition contract, but the adapter is not yet wired to the existing
