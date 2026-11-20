@@ -225,3 +225,28 @@ def test_empirical_resolver_blocks_turnover_without_transition_index():
     )
     with pytest.raises(EmpiricalResolverError, match="transition index"):
         resolver(_state(), "scrimmage", np.random.default_rng(23), context)
+
+
+
+def test_empirical_resolver_credits_lost_sack_fumble_to_quarterback():
+    class PassContext(_Context):
+        def choose_decision(self, state, rng):
+            return "pass", "team_situation_recent", 40
+
+    context = PassContext()
+    row = pd.Series({
+        "yards_gained": -7, "pass_attempt": 0, "complete_pass": 0,
+        "sack": 1, "interception": 0, "fumble_lost": 1,
+    })
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "QB1", "position": "QB",
+         "passer_plays_w": 10, "passing_yards_w": 100},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        context, _OutcomeIndex(row), profiles,
+        turnover_index=_TurnoverIndex(),
+    )
+    resolver(_state(), "scrimmage", np.random.default_rng(24), context)
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["QB1", "sacks_taken"] == 1
+    assert stat.loc["QB1", "fumbles_lost"] == 1
