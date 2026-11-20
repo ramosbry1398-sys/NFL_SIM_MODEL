@@ -737,9 +737,36 @@ class _EmpiricalOutcomeIndex:
         selected = int(rng.choice(indices, p=probs))
         return self.frame.iloc[selected]
 
+    def _field_position_compatible(self, indices, action, yardline_100):
+        """Remove outcomes that cannot occur from the simulated field position.
+
+        A non-touchdown play cannot gain yards through the opponent goal line.
+        Touchdowns remain eligible only with the action-specific official flag;
+        generic/unattributed touchdown rows are never promoted into scores.
+        """
+        if len(indices) == 0:
+            return indices
+        yards = pd.to_numeric(
+            self.frame.iloc[indices]["yards_gained"], errors="coerce"
+        ).to_numpy(dtype=float)
+        if action == "pass":
+            explicit_td = pd.to_numeric(
+                self.frame.iloc[indices]["pass_touchdown"], errors="coerce"
+            ).fillna(0).eq(1).to_numpy()
+        else:
+            explicit_td = pd.to_numeric(
+                self.frame.iloc[indices]["rush_touchdown"], errors="coerce"
+            ).fillna(0).eq(1).to_numpy()
+        compatible = np.isfinite(yards) & (explicit_td | (yards < float(yardline_100)))
+        return indices[compatible]
+
     def sample(self, team, defense, action, down, distance, yardline_100, player_id, rng):
         down_b, dist_b, field_b = _situation_values(down, distance, yardline_100)
         player_pool = self.player_maps.get(action, {}).get((str(player_id),)) if player_id else None
+        if player_pool is not None:
+            player_pool = self._field_position_compatible(
+                player_pool, action, yardline_100
+            )
         if player_pool is not None and len(player_pool) >= self.config.min_player_outcomes:
             return self._draw(player_pool, rng), f"player_{action}", int(len(player_pool))
 
@@ -761,6 +788,11 @@ class _EmpiricalOutcomeIndex:
         for label, name, period, key in checks:
             indices = self.maps[(name, period)].get(key)
             if indices is None or len(indices) == 0:
+                continue
+            indices = self._field_position_compatible(
+                indices, action, yardline_100
+            )
+            if len(indices) == 0:
                 continue
             pools.append((label, indices))
             if len(indices) >= self.config.min_outcome_pool:
