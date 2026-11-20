@@ -48,6 +48,21 @@ def test_opening_drive_index_samples_first_offense_and_field_position_jointly():
     assert audit["opening_sample_n"] == 6
 
 
+def test_opening_drive_index_uses_regular_season_history_only():
+    frame = _pbp()
+    frame["season_type"] = "REG"
+    postseason = frame.iloc[[0]].copy()
+    postseason["game_id"] = "POSTSEASON"
+    postseason["season_type"] = "POST"
+    index = EmpiricalOpeningDriveIndex(
+        pd.concat([frame, postseason], ignore_index=True),
+        target_season=2025, target_week=7,
+        recent_weeks=6, min_sample=6,
+    )
+    assert "POSTSEASON" not in set(index.frame["game_id"])
+    assert set(index.frame["season_type"]) == {"REG"}
+
+
 def test_opening_drive_index_is_seed_reproducible_and_cutoff_strict():
     frame = _pbp()
     target = frame.iloc[[0]].copy()
