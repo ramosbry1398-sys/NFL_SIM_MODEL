@@ -82,7 +82,23 @@ def _raw_events():
             "interception_player_id": None, "fumble_lost": 0,
             "fumble_recovery_1_team": None, "fumble_recovery_1_yards": np.nan,
         })
-    return pd.DataFrame(rows)
+    frame = pd.DataFrame(rows)
+    frame["season_type"] = "REG"
+    return frame
+
+
+def test_event_sampler_uses_regular_season_history_only():
+    raw = _raw_events()
+    postseason = raw.loc[raw["play_type"].eq("kickoff")].copy()
+    postseason["season_type"] = "POST"
+    postseason["game_date"] = "2025-10-20"
+    sampler = EmpiricalEventSampler(
+        pd.concat([raw, postseason], ignore_index=True),
+        2025, 10, 2, min_sample=10,
+    )
+    kickoff_rows = sampler._event_frame("kickoff")
+    assert len(kickoff_rows) == 35
+    assert set(kickoff_rows["season_type"]) == {"REG"}
 
 
 def test_cutoff_excludes_target_week_and_same_date():
