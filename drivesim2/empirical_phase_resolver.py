@@ -7,9 +7,9 @@ from typing import Any
 import numpy as np
 
 try:
+    from event_transitions import EventResolution
     from game_model_context import EmpiricalGameContext
     from game_state import GameState
-    from scrimmage_outcome_adapter import EventResolution
     from try_outcome_adapter import resolve_try_outcome
 except ImportError:
     from .game_model_context import EmpiricalGameContext
