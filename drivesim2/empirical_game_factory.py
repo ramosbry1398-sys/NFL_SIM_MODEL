@@ -199,7 +199,9 @@ def _pregame_outcome_pool(
     scrimmage_pbp: pd.DataFrame,
     target_season: int,
     target_week: int,
+    raw_pbp: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
+    scrimmage_pbp = _restore_rush_attempt_from_raw(scrimmage_pbp, raw_pbp)
     missing = _OUTCOME_POOL_REQUIRED - set(scrimmage_pbp.columns)
     if missing:
         raise ValueError(
@@ -261,7 +263,7 @@ def build_empirical_game_bundle(
         raw_pbp, target_season, target_week, game_cfg
     )
     pbp_pre = _pregame_outcome_pool(
-        scrimmage_pbp, target_season, target_week
+        scrimmage_pbp, target_season, target_week, raw_pbp=raw_pbp
     )
     outcome_index = _EmpiricalOutcomeIndex(pbp_pre, sim_cfg)
     turnover_index = EmpiricalTurnoverTransitionIndex(
