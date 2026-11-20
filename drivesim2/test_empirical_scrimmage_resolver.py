@@ -42,12 +42,12 @@ def test_empirical_resolver_connects_decision_player_outcome_clock_and_adapter()
     })
     outcomes = _OutcomeIndex(row)
     profiles = pd.DataFrame([
-        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "HOME", "player_id": "RB1", "position": "RB", "rusher_plays_w": 10},
         {"team": "AWAY", "player_id": "RB2", "position": "RB"},
     ])
     resolver = EmpiricalScrimmageResolver(
         _Context(), outcomes, profiles,
-        {"HOME": {"RB": {"RB1": 1.0}}},
+        {"HOME": {"RB": {"RB": 1.0}}},
     )
     state = _state()
     result = resolver(state, "scrimmage", np.random.default_rng(9), _Context())
