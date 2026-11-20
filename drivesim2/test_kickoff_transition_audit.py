@@ -160,3 +160,13 @@ def test_kickoff_audit_compares_next_live_offense_and_field_position():
     assert sequence["next_yardline_100_numeric"]["min"] == 65
     assert sequence["next_yardline_100_numeric"]["max"] == 75
     assert report["semantic_approval"] is False
+
+
+
+def test_kickoff_audit_handles_zero_supported_pools_without_sequence_merge_error():
+    report = audit_kickoff_transition_pools(
+        _raw(), _targets(), recent_weeks=2, min_sample=1000
+    )
+    assert report["unsupported_checks"] == 100
+    assert report["selected_pool_rows_with_duplicates_across_target_checks"] == 0
+    assert report["next_live_scrimmage"].empty
