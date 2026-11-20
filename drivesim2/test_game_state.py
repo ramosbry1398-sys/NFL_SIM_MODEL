@@ -58,7 +58,7 @@ def test_failed_fourth_down_flips_possession_and_mirrors_spot():
     state = _state(down=4, distance=3, yardline_100=40, drive_id=8, plays_in_drive=5)
     updated = record_scrimmage_play(state, 1, 4)
     assert updated.possession == "AWAY"
-    assert updated.yardline_100 == 59
+    assert updated.yardline_100 == 61
     assert (updated.down, updated.distance, updated.drive_id, updated.plays_in_drive) == (1, 10, 9, 0)
 
 
