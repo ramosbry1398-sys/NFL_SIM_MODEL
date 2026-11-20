@@ -70,14 +70,20 @@ def _classify(frame: pd.DataFrame) -> pd.Series:
     )
     flag = lambda col: _numeric(frame, col, 0).fillna(0).eq(1)
     result = pd.Series(index=frame.index, dtype="string")
-    result.loc[play_type.eq("field_goal") | flag("field_goal_attempt")] = "field_goal"
-    result.loc[play_type.eq("punt") | flag("punt_attempt")] = "punt"
+    no_play = flag("no_play") | flag("penalty_no_play") | play_type.isin(
+        ["no_play", "penalty", "timeout", "kickoff", "extra_point"]
+    )
+    result.loc[no_play] = "excluded"
+    result.loc[~no_play & (play_type.eq("field_goal") | flag("field_goal_attempt"))] = "field_goal"
+    result.loc[~no_play & (play_type.eq("punt") | flag("punt_attempt"))] = "punt"
     result.loc[
         result.isna()
+        & ~no_play
         & (play_type.eq("pass") | flag("pass_attempt") | flag("sack"))
     ] = "pass"
     result.loc[
         result.isna()
+        & ~no_play
         & (
             play_type.eq("run")
             | flag("rush_attempt")
@@ -208,12 +214,12 @@ class EmpiricalDriveDecisionIndex:
         league_situation = situation[1:]
         checks = (
             ("team_situation_recent", "team_situation", "recent", situation),
-            ("league_situation_recent", "league_situation", "recent", league_situation),
             ("team_week_recent", "team_week", "recent", (str(team),)),
+            ("league_situation_recent", "league_situation", "recent", league_situation),
             ("league_week_recent", "league_week", "recent", ()),
             ("team_situation_full", "team_situation", "full", situation),
-            ("league_situation_full", "league_situation", "full", league_situation),
             ("team_week_full", "team_week", "full", (str(team),)),
+            ("league_situation_full", "league_situation", "full", league_situation),
             ("league_week_full", "league_week", "full", ()),
         )
         support = {}
