@@ -1,7 +1,7 @@
 """Build one coherent pregame empirical DriveSim 2 game bundle."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from typing import Any
 
 import pandas as pd
@@ -26,6 +26,31 @@ except ImportError:
     from .kickoff_transition_index import EmpiricalKickoffTransitionIndex
 
 
+@dataclass(frozen=True)
+class EmpiricalGameRunResult:
+    """One game's state trace plus player outputs and empirical-source audits."""
+
+    simulation: GameSimulationResult
+    statlines: pd.DataFrame
+    scrimmage_audit: pd.DataFrame
+    try_audit: pd.DataFrame
+    kickoff_audit: pd.DataFrame
+    sampled_scrimmage_rows: tuple[dict[str, Any], ...]
+    event_sample_audit: pd.DataFrame
+    turnover_index_audit: dict[str, int]
+    kickoff_index_audit: dict[str, int]
+
+
+def _audit_frame(items: list[Any]) -> pd.DataFrame:
+    rows = [
+        asdict(item) if is_dataclass(item)
+        else dict(item) if isinstance(item, dict)
+        else vars(item)
+        for item in items
+    ]
+    return pd.DataFrame(rows)
+
+
 @dataclass
 class EmpiricalGameBundle:
     """All pregame indexes and resolvers for one target matchup cutoff."""
@@ -39,9 +64,20 @@ class EmpiricalGameBundle:
     kickoff_index: EmpiricalKickoffTransitionIndex
     event_sampler: EmpiricalEventSampler
 
-    def run(self, home_team: str, away_team: str, seed: int) -> GameSimulationResult:
-        """Run one seeded game until completion or a fail-closed unsupported event."""
-        return self.loop.run(home_team, away_team, seed, self.resolver)
+    def run(self, home_team: str, away_team: str, seed: int) -> EmpiricalGameRunResult:
+        """Run one seeded game and return player statlines plus source audits."""
+        simulation = self.loop.run(home_team, away_team, seed, self.resolver)
+        return EmpiricalGameRunResult(
+            simulation=simulation,
+            statlines=self.scrimmage_resolver.statlines.copy(),
+            scrimmage_audit=_audit_frame(self.scrimmage_resolver.audit),
+            try_audit=_audit_frame(self.resolver.try_audit),
+            kickoff_audit=_audit_frame(self.resolver.kickoff_audit),
+            sampled_scrimmage_rows=tuple(self.scrimmage_resolver.sampled_rows),
+            event_sample_audit=_audit_frame(self.event_sampler.audit),
+            turnover_index_audit=dict(self.turnover_index.audit),
+            kickoff_index_audit=dict(self.kickoff_index.audit),
+        )
 
 
 def build_empirical_game_bundle(
