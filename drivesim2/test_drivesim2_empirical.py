@@ -574,3 +574,34 @@ def test_qb_role_usage_counts_sacks_as_dropbacks():
         augmented_profiles["team"].eq("HOME") & augmented_profiles["position"].eq("QB")
     ].iloc[0]
     assert augmented_qb["passer_plays_w"] > base_qb["passer_plays_w"]
+
+
+
+def test_player_profiles_ignore_postseason_usage_and_pbp():
+    pbp, players, _, _, _ = _fixtures()
+    pbp["season_type"] = "REG"
+    players["season_type"] = "REG"
+    postseason_player = players.iloc[[0]].copy()
+    postseason_player["season_type"] = "POST"
+    postseason_player["week"] = 10
+    postseason_player["targets"] = 999
+    postseason_player["carries"] = 999
+    postseason_play = pbp.loc[pbp["action"].eq("pass")].iloc[[0]].copy()
+    postseason_play["season_type"] = "POST"
+    postseason_play["week"] = 10
+    postseason_play["game_id"] = "POSTSEASON_GAME"
+    postseason_play["receiver_player_id"] = "HOME_WR"
+    postseason_play["pass_attempt"] = 1
+
+    cfg = SimConfig(recent_weeks=8, roster_lookback_weeks=8)
+    baseline = _make_profiles(players, pbp, 2025, 11, cfg, None)
+    augmented = _make_profiles(
+        pd.concat([players, postseason_player], ignore_index=True),
+        pd.concat([pbp, postseason_play], ignore_index=True),
+        2025, 11, cfg, None,
+    )
+    cols = ["carries_w", "targets_w", "passer_plays_w", "targets_pbp_w"]
+    pd.testing.assert_frame_equal(
+        baseline[["team", "player_id", *cols]].sort_values(["team", "player_id"]).reset_index(drop=True),
+        augmented[["team", "player_id", *cols]].sort_values(["team", "player_id"]).reset_index(drop=True),
+    )
