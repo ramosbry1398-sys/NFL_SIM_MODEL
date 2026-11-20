@@ -4,7 +4,7 @@ import pytest
 
 from drivesim2_empirical import (
     SimConfig, SimulationDataError, _EmpiricalOutcomeIndex,
-    _attach_week_age, _choose_role_player, _update_down_state, simulate_matchup,
+    _attach_week_age, _choose_role_player, _normalise_weights, _update_down_state, simulate_matchup,
 )
 
 
@@ -463,3 +463,10 @@ def test_required_stat_outcome_fields_fail_fast(missing_column):
             pbp, players, situation, weekly, positions,
             config=SimConfig(n_simulations=1),
         )
+
+
+
+@pytest.mark.parametrize("weights", [[], [0, 0], [0, float("nan")]])
+def test_weight_normalization_fails_closed_without_positive_support(weights):
+    with pytest.raises(SimulationDataError, match="empty or zero-support"):
+        _normalise_weights(weights)
