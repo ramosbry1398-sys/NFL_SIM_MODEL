@@ -45,6 +45,7 @@ def _fixtures():
                     "yardline_100": 50, "field_bucket": "midfield",
                     "yards_gained": 8 if action == "pass" else 5,
                     "pass_attempt": int(action == "pass"),
+                    "rush_attempt": int(action == "run"),
                     "complete_pass": int(action == "pass"),
                     "incomplete_pass": 0, "sack": 0, "interception": 0,
                     "fumble_lost": 0, "first_down": 0,
@@ -255,8 +256,11 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     pbp["two_point_attempt"] = 0
 
     invalid_run = pbp.loc[pbp["action"].eq("run")].iloc[[0]].copy()
-    invalid_run["rusher_player_id"] = None
-    invalid_run["rushing_yards"] = np.nan
+    invalid_run["game_id"] = "UNFLAGGED_RUN_WITH_RUSHER"
+    invalid_run["rush_attempt"] = 0
+    # A populated rusher ID and rushing_yards must not override rush_attempt=0.
+    assert pd.notna(invalid_run.iloc[0]["rusher_player_id"])
+    assert pd.notna(invalid_run.iloc[0]["rushing_yards"])
 
     no_play = pbp.loc[pbp["action"].eq("run")].iloc[[1]].copy()
     no_play["no_play"] = 1
@@ -308,6 +312,8 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     run_rows = sampler.frame.loc[sampler.frame["action"].eq("run")]
     assert run_rows["rusher_player_id"].notna().all()
     assert pd.to_numeric(run_rows["rushing_yards"], errors="coerce").notna().all()
+    assert run_rows["rush_attempt"].fillna(0).astype(int).eq(1).all()
+    assert not run_rows["game_id"].eq("UNFLAGGED_RUN_WITH_RUSHER").any()
 
     pass_rows = sampler.frame.loc[sampler.frame["action"].eq("pass")]
     assert not pass_rows["game_id"].eq("CONFLICTING_ATTEMPT_SACK").any()
