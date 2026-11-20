@@ -133,3 +133,11 @@ def test_offensive_touchdown_flag_must_match_play_type():
         resolve_scrimmage_outcome(
             _state(), _row(rush_touchdown=1), "pass", 5
         )
+
+
+
+def test_pass_attempt_and_sack_are_mutually_exclusive():
+    with pytest.raises(ScrimmageOutcomeError, match="both an attempt and a sack"):
+        resolve_scrimmage_outcome(
+            _state(), _row(pass_attempt=1, sack=1), "pass", 5
+        )
