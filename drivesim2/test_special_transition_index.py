@@ -1,0 +1,103 @@
+import pandas as pd
+import pytest
+
+from game_state import GameState
+from special_transition_index import (
+    EmpiricalSpecialTransitionIndex, SpecialTransitionError,
+)
+
+
+def _raw():
+    rows = [
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "PUNT",
+         "play_id": 10, "play_type": "punt", "punt_attempt": 1,
+         "punt_blocked": 0, "posteam": "HOME", "defteam": "AWAY",
+         "return_touchdown": 0, "field_goal_result": None,
+         "yardline_100": 45, "qtr": 1, "game_seconds_remaining": 700},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "PUNT",
+         "play_id": 11, "play_type": "run", "rush_attempt": 1,
+         "posteam": "AWAY", "defteam": "HOME", "return_touchdown": 0,
+         "field_goal_result": None, "yardline_100": 80, "down": 1, "ydstogo": 10,
+         "qtr": 1, "game_seconds_remaining": 680},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "FG_MADE",
+         "play_id": 10, "play_type": "field_goal", "field_goal_attempt": 1,
+         "posteam": "HOME", "defteam": "AWAY", "return_touchdown": 0,
+         "field_goal_result": "good", "yardline_100": 25,
+         "qtr": 2, "game_seconds_remaining": 400},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "FG_MISS",
+         "play_id": 10, "play_type": "field_goal", "field_goal_attempt": 1,
+         "posteam": "HOME", "defteam": "AWAY", "return_touchdown": 0,
+         "field_goal_result": "missed", "yardline_100": 25,
+         "qtr": 2, "game_seconds_remaining": 300},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "FG_MISS",
+         "play_id": 11, "play_type": "run", "rush_attempt": 1,
+         "posteam": "AWAY", "defteam": "HOME", "return_touchdown": 0,
+         "field_goal_result": None, "yardline_100": 75, "down": 1, "ydstogo": 10,
+         "qtr": 2, "game_seconds_remaining": 290},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "PUNT_BLOCK",
+         "play_id": 10, "play_type": "punt", "punt_attempt": 1,
+         "punt_blocked": 1, "posteam": "HOME", "defteam": "AWAY",
+         "return_touchdown": 0, "field_goal_result": None,
+         "yardline_100": 45, "qtr": 3, "game_seconds_remaining": 100},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "PUNT_BLOCK",
+         "play_id": 11, "play_type": "run", "rush_attempt": 1,
+         "posteam": "HOME", "defteam": "AWAY", "return_touchdown": 0,
+         "field_goal_result": None, "yardline_100": 40, "down": 4, "ydstogo": 15,
+         "qtr": 3, "game_seconds_remaining": 90},
+    ]
+    return pd.DataFrame(rows)
+
+
+def _state(**changes):
+    values = {
+        "home_team": "HOME", "away_team": "AWAY", "possession": "HOME",
+        "seconds_remaining": 500, "yardline_100": 45, "down": 4, "distance": 5,
+    }
+    values.update(changes)
+    return GameState(**values)
+
+
+def test_punt_uses_observed_next_offense_and_spot():
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    result = index.resolve(_state(), _raw().iloc[0], "punt", 8)
+    assert result.event_type == "punt"
+    assert result.next_possession == "AWAY"
+    assert result.next_yardline_100 == 80
+    assert result.elapsed_seconds == 8
+
+
+def test_made_field_goal_scores_and_enters_kickoff_phase():
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    result = index.resolve(_state(), _raw().iloc[2], "field_goal", 6)
+    assert result.points_awarded == 3
+    assert result.scoring_team == "HOME"
+    assert result.next_possession == "HOME"
+    assert result.next_phase == "kickoff"
+
+
+def test_missed_field_goal_uses_observed_next_possession_and_spot():
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    result = index.resolve(_state(), _raw().iloc[3], "field_goal", 7)
+    assert result.next_possession == "AWAY"
+    assert result.next_yardline_100 == 75
+    assert result.points_awarded == 0
+
+
+def test_blocked_punt_recovered_by_kicking_team_uses_observed_down_distance():
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    result = index.resolve(_state(), _raw().iloc[5], "punt", 4)
+    assert result.next_possession == "HOME"
+    assert result.next_yardline_100 == 40
+    assert result.next_down == 4
+    assert result.next_distance == 15
+
+
+def test_return_touchdown_and_wrong_team_labels_fail_closed():
+    raw = _raw()
+    raw.loc[0, "return_touchdown"] = 1
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    with pytest.raises(SpecialTransitionError, match="return_touchdown"):
+        index.resolve(_state(), raw.iloc[0], "punt", 5)
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    with pytest.raises(SpecialTransitionError, match="do not match current game state"):
+        index.resolve(_state(possession="AWAY"), _raw().iloc[0], "punt", 5)
