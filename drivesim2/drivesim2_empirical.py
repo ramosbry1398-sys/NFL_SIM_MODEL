@@ -169,6 +169,15 @@ def _pregame(frame: pd.DataFrame, season: int, week: int) -> pd.DataFrame:
     return frame.loc[keys < target_key].copy()
 
 
+def _regular_season(frame: pd.DataFrame) -> pd.DataFrame:
+    """Use REG history when a season_type field is available."""
+    if "season_type" not in frame.columns:
+        return frame.copy()
+    return frame.loc[
+        frame["season_type"].astype("string").str.upper().eq("REG")
+    ].copy()
+
+
 def _recent_filter(frame: pd.DataFrame, recent_weeks: int) -> tuple[pd.DataFrame, dict[int, int]]:
     if frame.empty:
         return frame.copy(), {}
@@ -239,7 +248,7 @@ def _make_profiles(
     config: SimConfig,
     roster: pd.DataFrame | None,
 ) -> pd.DataFrame:
-    hist = _pregame(player_games, season, week)
+    hist = _regular_season(_pregame(player_games, season, week))
     if hist.empty:
         raise SimulationDataError("No pregame player-game history exists for this target")
     hist, _ = _recent_filter(hist, config.roster_lookback_weeks)
@@ -272,7 +281,9 @@ def _make_profiles(
 
     # Player-specific empirical play outcomes and role volume are derived only
     # from pregame PBP rows. The actual target-week player IDs are never sampled.
-    pbp_pre = _eligible_scrimmage_rows(_pregame(pbp, season, week))
+    pbp_pre = _eligible_scrimmage_rows(
+        _regular_season(_pregame(pbp, season, week))
+    )
     pbp_pre["posteam"] = pbp_pre["posteam"].astype("string")
     pbp_pre["_week_key"] = _week_key(pbp_pre).astype(int)
     recent_pbp, _ = _recent_filter(pbp_pre, config.roster_lookback_weeks)
@@ -363,7 +374,7 @@ def _position_usage(
     if position_week is None or position_week.empty:
         return {}
     _require(position_week, _REQUIRED_POSITION, "player_team_week_position")
-    frame = _pregame(position_week, season, week)
+    frame = _regular_season(_pregame(position_week, season, week))
     frame = frame.loc[frame["team"].astype("string").eq(str(team))].copy()
     frame, _ = _recent_filter(frame, config.recent_weeks)
     col = "targets_sum" if metric == "targets" else "carries_sum"
@@ -504,7 +515,7 @@ def _outcome_reference(
         "historical_td_rate", "historical_first_down_rate",
     }
     _require(outcomes, required, "team_situation_outcomes")
-    frame = _pregame(outcomes, season, week)
+    frame = _regular_season(_pregame(outcomes, season, week))
     frame = frame.loc[frame["posteam"].astype("string").isin([str(t) for t in teams])].copy()
     frame, _ = _recent_filter(frame, config.recent_weeks)
     if frame.empty:
@@ -605,7 +616,9 @@ class _PlayCallingIndex:
             ("team_week", weekly, ["posteam"]),
             ("league_week", weekly, []),
         ):
-            frame = _attach_week_age(_pregame(source, season, week))
+            frame = _attach_week_age(
+                _regular_season(_pregame(source, season, week))
+            )
             frame["posteam"] = frame["posteam"].astype("string").fillna("")
             frame["action"] = frame["action"].astype("string").str.lower()
             frame = frame.loc[frame["action"].isin(["pass", "run"])].copy()
@@ -670,7 +683,9 @@ class _EmpiricalOutcomeIndex:
 
     def __init__(self, pbp_pre: pd.DataFrame, config: SimConfig):
         self.config = config
-        self.frame = _eligible_scrimmage_rows(pbp_pre).reset_index(drop=True).copy()
+        self.frame = _eligible_scrimmage_rows(
+            _regular_season(pbp_pre)
+        ).reset_index(drop=True).copy()
         if self.frame.empty:
             raise SimulationDataError("No eligible stat-attributable pass/run outcome rows")
         self.frame["action"] = self.frame["action"].astype("string").str.lower()
@@ -756,7 +771,7 @@ class _TeamPlayVolumeIndex:
 
     def __init__(self, pbp_pre: pd.DataFrame, config: SimConfig):
         self.config = config
-        rows = _eligible_scrimmage_rows(pbp_pre)
+        rows = _eligible_scrimmage_rows(_regular_season(pbp_pre))
         counts = rows.groupby(["season", "week", "game_id", "posteam"]).size().rename("plays").reset_index()
         if counts.empty:
             raise SimulationDataError("No historical team play-volume data available")
@@ -952,11 +967,9 @@ def simulate_matchup(
     if player_team_week_position is not None:
         _require(player_team_week_position, _REQUIRED_POSITION, "player_team_week_position")
 
-    pbp_pre = _pregame(scrimmage_pbp, target_season, target_week)
-    pbp_pre = pbp_pre.loc[
-        pbp_pre["season_type"].astype("string").str.upper().eq("REG")
-    ].copy() if "season_type" in pbp_pre else pbp_pre.copy()
-    pbp_pre = _eligible_scrimmage_rows(pbp_pre)
+    pbp_pre = _eligible_scrimmage_rows(
+        _regular_season(_pregame(scrimmage_pbp, target_season, target_week))
+    )
     if pbp_pre.empty:
         raise SimulationDataError("No pregame empirical scrimmage plays available")
 
