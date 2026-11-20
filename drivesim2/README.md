@@ -69,6 +69,10 @@ The new research-only game-model components are:
   and support counts for every resolved scrimmage sample. It fails closed when
   the decision index selects a punt or field goal because special-team
   transition semantics are not yet resolved.
+- `empirical_phase_resolver.py` / `test_empirical_phase_resolver.py`:
+  routes scrimmage phases to that resolver and conversion phases through the
+  empirical extra-point/two-point choice index, special-event sampler, and
+  conversion outcome adapter. Kickoff and free-kick phases remain blocked.
 
 The phase-aware loop and ordinary scrimmage adapter are now connected by a
 stable transition contract, but the adapter is not yet wired to the existing
