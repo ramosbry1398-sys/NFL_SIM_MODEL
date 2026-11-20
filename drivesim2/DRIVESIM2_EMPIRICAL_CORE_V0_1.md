@@ -49,9 +49,11 @@ player-identity table. Player identities and historical usage come from
    recency-weighted offense-team, opponent-defense, and league situation
    backoffs. Sampling
    indexes are built once per matchup, not rescanned for every simulated play.
-7. Distinguish pass attempts from receiver targets. A pass attempt with no
+7. Distinguish dropbacks, pass attempts, and receiver targets. QB role usage
+   counts pass attempts plus sacks as dropbacks. A pass attempt with no
    identifiable receiver (for example, a throwaway) counts for the QB but does
-   not create a receiver target. Completed passes must have a receiver ID and
+   not create a receiver target. Receiver target usage requires an actual pass
+   attempt and receiver ID. Completed passes must have a receiver ID and
    dedicated receiving-yard value before entering the outcome pool.
 8. Require a rusher ID and dedicated rushing-yard value for a sampled carry.
    Use dedicated receiving/rushing yard columns for player attribution; do not
