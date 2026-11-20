@@ -154,7 +154,7 @@ class EmpiricalDriveDecisionIndex:
 
         frame = _project_pbp(
             raw_pbp, required,
-            {"down", "down_bucket", "ydstogo", "distance_bucket",
+            {"game_id", "down", "down_bucket", "ydstogo", "distance_bucket",
              "yardline_100", "field_bucket"},
         )
         frame["_season"] = _numeric(frame, "season")
