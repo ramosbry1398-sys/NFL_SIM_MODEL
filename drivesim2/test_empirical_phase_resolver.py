@@ -64,3 +64,45 @@ def test_phase_resolver_fails_closed_for_kickoff_and_missing_try_row():
     empty = EmpiricalPhaseResolver(context, _Scrimmage(), EmptyEvents({}))
     with pytest.raises(EmpiricalPhaseResolverError, match="did not contain a result row"):
         empty(_state(), "try", np.random.default_rng(3), context)
+
+
+
+class _KickoffIndex:
+    def __init__(self):
+        self.rows = []
+
+    def resolve(self, state, row):
+        self.rows.append(row)
+        from event_transitions import EventResolution
+        return EventResolution(
+            event_type="kickoff", event_team=state.possession,
+            next_possession="AWAY", next_yardline_100=75,
+            elapsed_seconds=8, next_phase="scrimmage",
+        )
+
+
+def test_phase_resolver_uses_league_kickoff_pool_and_observed_continuation():
+    context = _Context()
+    events = _Events({"game_id": "G1", "play_id": 10, "kick_distance": 65})
+    kickoff_index = _KickoffIndex()
+    resolver = EmpiricalPhaseResolver(
+        context, _Scrimmage(), events, kickoff_index=kickoff_index
+    )
+    result = resolver(
+        _state(), "kickoff", np.random.default_rng(5), context
+    )
+    assert events.calls == [("kickoff", "__DRIVESIM2_LEAGUE__")]
+    assert result.event_type == "kickoff"
+    assert result.next_possession == "AWAY"
+    assert result.next_yardline_100 == 75
+    assert resolver.kickoff_audit[0].outcome_source == "team_recent"
+    assert resolver.kickoff_audit[0].outcome_n == 35
+
+
+def test_phase_resolver_blocks_kickoff_without_transition_index():
+    context = _Context()
+    resolver = EmpiricalPhaseResolver(
+        context, _Scrimmage(), _Events({"game_id": "G1", "play_id": 10})
+    )
+    with pytest.raises(EmpiricalPhaseResolverError, match="kickoff transition index"):
+        resolver(_state(), "kickoff", np.random.default_rng(6), context)
