@@ -7,7 +7,10 @@ from typing import Any
 import pandas as pd
 
 try:
-    from drivesim2_empirical import SimConfig, _EmpiricalOutcomeIndex, _pregame, _regular_season
+    from drivesim2_empirical import (
+        SimConfig, _EmpiricalOutcomeIndex, _pregame, _regular_season,
+        _eligible_scrimmage_rows, _make_profiles, _position_usage,
+    )
     from empirical_phase_resolver import EmpiricalPhaseResolver
     from empirical_scrimmage_resolver import EmpiricalScrimmageResolver
     from game_loop import EmpiricalGameLoop, GameSimulationResult
@@ -17,7 +20,10 @@ try:
     from kickoff_transition_index import EmpiricalKickoffTransitionIndex
     from special_transition_index import EmpiricalSpecialTransitionIndex
 except ImportError:
-    from .drivesim2_empirical import SimConfig, _EmpiricalOutcomeIndex, _pregame, _regular_season
+    from .drivesim2_empirical import (
+        SimConfig, _EmpiricalOutcomeIndex, _pregame, _regular_season,
+        _eligible_scrimmage_rows, _make_profiles, _position_usage,
+    )
     from .empirical_phase_resolver import EmpiricalPhaseResolver
     from .empirical_scrimmage_resolver import EmpiricalScrimmageResolver
     from .game_loop import EmpiricalGameLoop, GameSimulationResult
@@ -173,4 +179,69 @@ def build_empirical_game_bundle(
         kickoff_index=kickoff_index,
         special_index=special_index,
         event_sampler=event_sampler,
+    )
+
+
+def build_empirical_game_bundle_from_tables(
+    raw_pbp: pd.DataFrame,
+    player_games: pd.DataFrame,
+    player_team_week_position: pd.DataFrame | None,
+    home_team: str,
+    away_team: str,
+    target_season: int,
+    target_week: int,
+    sim_config: SimConfig | None = None,
+    game_config: GameModelConfig | None = None,
+    pregame_roster: pd.DataFrame | None = None,
+    simulation_id: int = 0,
+    min_event_sample: int = 30,
+    game_date: str | None = None,
+) -> EmpiricalGameBundle:
+    """Build profiles, position priors, and the connected game bundle.
+
+    This mirrors the empirical core's pregame profile/position-usage setup,
+    then adds the shared state and special-event transition indexes. No
+    target-game player participation or outcomes are read.
+    """
+    sim_cfg = sim_config or SimConfig()
+    pbp_pre = _eligible_scrimmage_rows(
+        _regular_season(_pregame(raw_pbp, target_season, target_week))
+    )
+    if pbp_pre.empty:
+        raise ValueError("no pregame eligible scrimmage PBP rows remain")
+    profiles = _make_profiles(
+        player_games,
+        pbp_pre,
+        target_season,
+        target_week,
+        sim_cfg,
+        pregame_roster,
+    )
+    position_usage = {}
+    for team in (str(home_team), str(away_team)):
+        position_usage[team] = {
+            "QB": _position_usage(
+                player_team_week_position, team, target_season, target_week,
+                "targets", sim_cfg,
+            ),
+            "RB": _position_usage(
+                player_team_week_position, team, target_season, target_week,
+                "carries", sim_cfg,
+            ),
+            "REC": _position_usage(
+                player_team_week_position, team, target_season, target_week,
+                "targets", sim_cfg,
+            ),
+        }
+    return build_empirical_game_bundle(
+        raw_pbp,
+        profiles,
+        target_season,
+        target_week,
+        sim_config=sim_cfg,
+        game_config=game_config,
+        position_usage=position_usage,
+        simulation_id=simulation_id,
+        min_event_sample=min_event_sample,
+        game_date=game_date,
     )
