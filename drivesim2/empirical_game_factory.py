@@ -15,6 +15,7 @@ try:
     from special_event_sampler import EmpiricalEventSampler
     from turnover_transition_index import EmpiricalTurnoverTransitionIndex
     from kickoff_transition_index import EmpiricalKickoffTransitionIndex
+    from special_transition_index import EmpiricalSpecialTransitionIndex
 except ImportError:
     from .drivesim2_empirical import SimConfig, _EmpiricalOutcomeIndex, _pregame, _regular_season
     from .empirical_phase_resolver import EmpiricalPhaseResolver
@@ -24,6 +25,7 @@ except ImportError:
     from .special_event_sampler import EmpiricalEventSampler
     from .turnover_transition_index import EmpiricalTurnoverTransitionIndex
     from .kickoff_transition_index import EmpiricalKickoffTransitionIndex
+    from .special_transition_index import EmpiricalSpecialTransitionIndex
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,8 @@ class EmpiricalGameRunResult:
     event_sample_audit: pd.DataFrame
     turnover_index_audit: dict[str, int]
     kickoff_index_audit: dict[str, int]
+    special_audit: pd.DataFrame
+    special_index_audit: dict[str, int]
 
 
 def _audit_frame(items: list[Any]) -> pd.DataFrame:
@@ -62,6 +66,7 @@ class EmpiricalGameBundle:
     outcome_index: Any
     turnover_index: EmpiricalTurnoverTransitionIndex
     kickoff_index: EmpiricalKickoffTransitionIndex
+    special_index: EmpiricalSpecialTransitionIndex
     event_sampler: EmpiricalEventSampler
 
     def run(self, home_team: str, away_team: str, seed: int) -> EmpiricalGameRunResult:
@@ -77,6 +82,8 @@ class EmpiricalGameBundle:
             event_sample_audit=_audit_frame(self.event_sampler.audit),
             turnover_index_audit=dict(self.turnover_index.audit),
             kickoff_index_audit=dict(self.kickoff_index.audit),
+            special_audit=_audit_frame(self.scrimmage_resolver.special_audit),
+            special_index_audit=dict(self.special_index.audit),
         )
 
 
@@ -129,6 +136,9 @@ def build_empirical_game_bundle(
     kickoff_index = EmpiricalKickoffTransitionIndex(
         raw_pbp, target_season, target_week, game_date=game_date
     )
+    special_index = EmpiricalSpecialTransitionIndex(
+        raw_pbp, target_season, target_week, game_date=game_date
+    )
     event_sampler = EmpiricalEventSampler(
         raw_pbp,
         target_season,
@@ -145,6 +155,8 @@ def build_empirical_game_bundle(
         simulation_id=simulation_id,
         receiver_efficiency_shrinkage=sim_cfg.receiver_efficiency_shrinkage,
         turnover_index=turnover_index,
+        special_event_sampler=event_sampler,
+        special_transition_index=special_index,
     )
     resolver = EmpiricalPhaseResolver(
         context, scrimmage_resolver, event_sampler,
@@ -159,5 +171,6 @@ def build_empirical_game_bundle(
         outcome_index=outcome_index,
         turnover_index=turnover_index,
         kickoff_index=kickoff_index,
+        special_index=special_index,
         event_sampler=event_sampler,
     )
