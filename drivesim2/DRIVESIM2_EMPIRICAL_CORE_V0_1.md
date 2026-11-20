@@ -121,8 +121,11 @@ into the empirical player-statline loop:
   It avoids interpreting kickoff team labels.
 - `game_model_context.py` binds opening-drive initialization, drive decisions,
   and empirical clock sampling to one matchup cutoff and a shared RNG
-  interface. It initializes the common `GameState`; sampled player outcomes
-  and normalized possession transitions are not yet coupled to this context.
+  interface.
+- `game_loop.py` runs the common `GameState` through explicit scrimmage,
+  try, kickoff, free-kick, period-end, and game-over phases. Its resolver
+  callback must return fully normalized event transitions; the loop does not
+  infer raw PBP semantics or yet call the existing player-statline sampler.
 
 The historical special-event sampler does not itself provide all of those
 resolved values. In particular, kick distance and return yards are not
@@ -168,6 +171,7 @@ validated against the frozen target-game audits.
 - `empirical_clock.py` and `test_empirical_clock.py`: pregame same-period play-cycle clock model
 - `opening_drive_index.py` and `test_opening_drive_index.py`: empirical first-possession and opening field-position initializer
 - `game_model_context.py` and `test_game_model_context.py`: shared opening/decision/clock context
+- `game_loop.py` and `test_game_loop.py`: phase-aware shared game loop
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
