@@ -299,6 +299,8 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     completed = pass_rows["complete_pass"].fillna(0).astype(int).eq(1)
     assert pass_rows.loc[completed, "receiver_player_id"].notna().all()
     assert not pass_rows.get("no_play", pd.Series(0, index=pass_rows.index)).fillna(0).astype(int).eq(1).any()
+    assert not pass_rows["penalty_no_play"].fillna(0).astype(int).eq(1).any()
+    assert not pass_rows["two_point_attempt"].fillna(0).astype(int).eq(1).any()
 
     # Legitimate targetless incompletions remain in the pass pool.
     assert (
