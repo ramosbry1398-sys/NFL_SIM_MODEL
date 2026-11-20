@@ -279,3 +279,74 @@ def test_game_loop_rejects_period_end_before_clock_expires():
 
     with pytest.raises(GameLoopError, match="while game clock remains"):
         loop.run("HOME", "AWAY", 20261120, resolver)
+
+
+
+def test_game_loop_skips_kickoff_after_game_winning_score_at_regulation_expiry():
+    class FinalRegulationContext:
+        def initialize_game(self, home, away, rng):
+            return GameState(
+                home_team=home, away_team=away, possession=home,
+                seconds_remaining=0, yardline_100=5, down=1, distance=5,
+                period=4, home_score=20, away_score=17,
+            ), {"source": "test"}
+
+    context = FinalRegulationContext()
+    loop = EmpiricalGameLoop(context, max_events=10)
+    calls = []
+
+    def resolver(state, phase, rng, context):
+        calls.append(phase)
+        if phase == "scrimmage":
+            return EventResolution(
+                event_type="touchdown", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=0, next_phase="try",
+                points_awarded=6, scoring_team=state.possession,
+            )
+        if phase == "try":
+            return EventResolution(
+                event_type="extra_point", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=0, next_phase="kickoff",
+                points_awarded=1, scoring_team=state.possession,
+            )
+        raise AssertionError("kickoff must not be executed after game-winning score")
+
+    result = loop.run("HOME", "AWAY", 99, resolver)
+    assert result.final_state.game_over
+    assert result.final_state.home_score == 27
+    assert calls == ["scrimmage", "try"]
+    assert [step.event_type for step in result.trace] == ["touchdown", "extra_point"]
+
+
+def test_game_loop_fails_closed_on_tied_regulation_before_overtime_kickoff():
+    class TiedRegulationContext:
+        def initialize_game(self, home, away, rng):
+            return GameState(
+                home_team=home, away_team=away, possession=home,
+                seconds_remaining=0, yardline_100=5, down=1, distance=5,
+                period=4, home_score=20, away_score=20,
+            ), {"source": "test"}
+
+    loop = EmpiricalGameLoop(TiedRegulationContext(), max_events=10)
+
+    def resolver(state, phase, rng, context):
+        if phase == "scrimmage":
+            return EventResolution(
+                event_type="touchdown", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=0, next_phase="try",
+                points_awarded=0, scoring_team=None,
+            )
+        if phase == "try":
+            return EventResolution(
+                event_type="extra_point", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=0, next_phase="kickoff",
+                points_awarded=0, scoring_team=None,
+            )
+        raise AssertionError("overtime kickoff is not implemented")
+
+    with pytest.raises(GameLoopError, match="tied regulation requires"):
+        loop.run("HOME", "AWAY", 100, resolver)
