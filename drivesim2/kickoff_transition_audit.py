@@ -32,7 +32,7 @@ _FLAGS = (
     "return_touchdown",
 )
 _CONTEXT = (
-    "season", "week", "game_date", "play_type", "posteam", "defteam",
+    "game_id", "play_id", "season", "week", "game_date", "play_type", "posteam", "defteam",
     "return_team", "yardline_100", "yrdln", "kick_distance",
     "kickoff_returner_player_id", "kickoff_return_yards", "kickoff_touchback",
     "return_yards", "touchback", "kickoff_in_endzone",
