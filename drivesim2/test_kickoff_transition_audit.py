@@ -14,6 +14,7 @@ def _raw():
             for i in range(3):
                 rows.append({
                     "season": 2025,
+                    "season_type": "REG",
                     "week": week,
                     "game_date": date,
                     "play_type": "kickoff",
@@ -105,3 +106,23 @@ def test_missing_required_kickoff_source_field_fails_closed():
             recent_weeks=2,
             min_sample=3,
         )
+
+
+
+def test_kickoff_audit_excludes_postseason_event_pools_when_season_type_exists():
+    raw = _raw()
+    postseason = raw.copy()
+    postseason["season_type"] = "POST"
+    postseason["week"] = 6
+    postseason["game_date"] = "2025-09-28"
+    baseline = audit_kickoff_transition_pools(
+        raw, _targets(), recent_weeks=2, min_sample=3
+    )
+    augmented = audit_kickoff_transition_pools(
+        pd.concat([raw, postseason], ignore_index=True),
+        _targets(), recent_weeks=2, min_sample=3,
+    )
+    assert (
+        augmented["selected_pool_rows_with_duplicates_across_target_checks"]
+        == baseline["selected_pool_rows_with_duplicates_across_target_checks"]
+    )
