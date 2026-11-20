@@ -143,6 +143,10 @@ into the empirical player-statline loop:
   try, it samples the extra-point/two-point choice and corresponding historical
   result row, then applies the normalized scoring transition. Kickoff and
   free-kick phases still fail closed pending source-sequence validation.
+- `turnover_transition_index.py` pairs pregame interception/lost-fumble rows
+  with the next live scrimmage row from the same historical game. It uses the
+  observed next offense and offense-relative field position rather than
+  reconstructing return rules. Return touchdowns and unpaired rows are blocked.
 
 The historical special-event sampler does not itself provide all of those
 resolved values. In particular, kick distance and return yards are not
@@ -194,6 +198,7 @@ validated against the frozen target-game audits.
 - `try_outcome_adapter.py` and `test_try_outcome_adapter.py`: conversion scoring transition
 - `empirical_scrimmage_resolver.py` and `test_empirical_scrimmage_resolver.py`: integrated pass/run game-state and player-statline resolution
 - `empirical_phase_resolver.py` and `test_empirical_phase_resolver.py`: composite scrimmage/try phase routing
+- `turnover_transition_index.py` and `test_turnover_transition_index.py`: observed next-live-play turnover continuation
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
