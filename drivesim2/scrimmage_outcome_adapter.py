@@ -128,8 +128,24 @@ def resolve_scrimmage_outcome(
     yards = _integer(row.get("yards_gained"), "yards_gained")
     next_spot = state.yardline_100 - yards
     if not 1 <= next_spot <= 100:
+        source_identity = {
+            key: row.get(key)
+            for key in ("season", "week", "game_id", "play_id")
+            if row.get(key) is not None and not pd.isna(row.get(key))
+        }
+        flags = {
+            key: _flag(row, key)
+            for key in (
+                "pass_attempt", "sack", "complete_pass", "rush_attempt",
+                "pass_touchdown", "rush_touchdown", "touchdown", "safety",
+            )
+        }
         raise ScrimmageOutcomeError(
-            "play crossed a goal line without an explicitly attributed touchdown or safety"
+            "play crossed a goal line without an explicitly attributed touchdown "
+            "or safety; "
+            f"action={action}, possession={state.possession}, "
+            f"yardline_100={state.yardline_100}, yards_gained={yards}, "
+            f"computed_next_spot={next_spot}, source={source_identity}, flags={flags}"
         )
     next_phase = "period_end" if period_expired else "scrimmage"
 
