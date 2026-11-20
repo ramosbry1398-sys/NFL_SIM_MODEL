@@ -58,7 +58,7 @@ class GameModelConfig:
 
 
 class EmpiricalGameContext:
-    """One matchup's shared pregame initialization, decision, and clock indexes."""
+    """One matchup's shared opening, drive/try decision, and clock indexes."""
 
     def __init__(
         self,
