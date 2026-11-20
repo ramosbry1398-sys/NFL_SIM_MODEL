@@ -41,6 +41,9 @@ _ALLOWED_POINTS = {
     "two_point": {0, 2},
     "interception": {0, 6},
     "fumble_lost": {0, 6},
+    "turnover_on_downs": {0},
+    "touchdown": {6},
+    "safety": {2},
     "penalty": {0, 2},
 }
 
@@ -128,6 +131,32 @@ def apply_event_resolution(
         raise EventTransitionError("next_down and next_distance must be supplied together")
     if resolution.next_distance is not None and resolution.next_distance > resolution.next_yardline_100:
         raise EventTransitionError("next_distance cannot exceed yards to the opponent goal line")
+
+    # These terminal scrimmage results have fixed, explicit next phases and
+    # possession relationships. Yardline and clock remain caller-resolved.
+    if resolution.event_type == "touchdown":
+        if resolution.points_awarded != 6 or resolution.scoring_team != state.possession:
+            raise EventTransitionError("offensive touchdown must award 6 points to current possession")
+        if resolution.next_possession != state.possession or resolution.next_phase != "try":
+            raise EventTransitionError("touchdown must retain possession for the try phase")
+    elif resolution.event_type == "safety":
+        expected_scorer = opponent_of(state, state.possession)
+        if resolution.points_awarded != 2 or resolution.scoring_team != expected_scorer:
+            raise EventTransitionError("safety must award 2 points to the opponent of current possession")
+        if resolution.next_possession != expected_scorer or resolution.next_phase != "free_kick":
+            raise EventTransitionError("safety must award the free kick to the scoring team")
+    elif resolution.event_type == "turnover_on_downs":
+        if resolution.next_possession != opponent_of(state, state.possession):
+            raise EventTransitionError("turnover on downs must transfer possession to the opponent")
+        if resolution.next_phase != "scrimmage":
+            raise EventTransitionError("turnover on downs must transition to scrimmage")
+
+    if resolution.next_phase == "free_kick" and resolution.event_type != "safety":
+        raise EventTransitionError("free_kick phase is only valid after a safety")
+    if resolution.next_phase == "try" and resolution.event_type not in {
+        "touchdown", "interception", "fumble_lost", "punt", "kickoff"
+    }:
+        raise EventTransitionError("try phase requires a touchdown or return-touchdown event")
 
     # Penalty rows are conditioned on penalty_team, which may be either side.
     if resolution.event_type != "penalty" and resolution.event_team != state.possession:
