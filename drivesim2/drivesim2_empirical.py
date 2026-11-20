@@ -68,7 +68,8 @@ _REQUIRED_PBP = {
     "season", "week", "game_id", "game_date", "posteam", "defteam", "action",
     "down_bucket", "distance_bucket", "field_bucket", "yards_gained",
     "pass_attempt", "sack", "complete_pass", "receiver_player_id",
-    "rusher_player_id", "rushing_yards", "receiving_yards",
+    "passer_player_id", "rusher_player_id", "rushing_yards", "receiving_yards",
+    "interception", "fumble_lost", "touchdown", "pass_touchdown", "rush_touchdown",
 }
 _REQUIRED_PLAYERS = {
     "season", "week", "team", "player_id", "position_clean",
