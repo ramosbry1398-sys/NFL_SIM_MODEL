@@ -181,7 +181,7 @@ OUT = Path(
 )
 OUT.mkdir(parents=True, exist_ok=True)
 pool_df.to_csv(OUT / "target_pool_completeness.csv", index=False)
-semantic_report["target_checks"].to_csv(OUT / "semantic_target_checks.csv", index=False)
+pd.DataFrame(semantic_report["target_checks"]).to_csv(OUT / "semantic_target_checks.csv", index=False)
 anomaly_report["anomalies"].to_csv(OUT / "target_event_anomalies.csv", index=False)
 turnover_report["rows"].to_csv(OUT / "turnover_transition_rows.csv", index=False)
 turnover_report["next_live_scrimmage"].to_csv(OUT / "turnover_next_live.csv", index=False)
