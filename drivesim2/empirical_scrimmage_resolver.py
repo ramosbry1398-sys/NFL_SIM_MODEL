@@ -8,12 +8,12 @@ import numpy as np
 import pandas as pd
 
 try:
-    from drivesim2_empirical import _choose_role_player
+    from drivesim2_empirical import (\n        _choose_role_player, _new_player_stats, _receiver_yard_factor,\n        _flag, _num,\n    )
     from game_model_context import EmpiricalGameContext
     from game_state import GameState
     from scrimmage_outcome_adapter import resolve_scrimmage_outcome
 except ImportError:
-    from .drivesim2_empirical import _choose_role_player
+    from .drivesim2_empirical import (\n        _choose_role_player, _new_player_stats, _receiver_yard_factor,\n        _flag, _num,\n    )
     from .game_model_context import EmpiricalGameContext
     from .game_state import GameState
     from .scrimmage_outcome_adapter import resolve_scrimmage_outcome
@@ -52,6 +52,8 @@ class EmpiricalScrimmageResolver:
         outcome_index: Any,
         player_profiles: pd.DataFrame,
         position_usage: dict[str, dict[str, dict[str, float]]] | None = None,
+        simulation_id: int = 0,
+        receiver_efficiency_shrinkage: float = 20.0,
     ) -> None:
         required = {"team", "player_id", "position"}
         missing = required - set(player_profiles.columns)
@@ -60,9 +62,76 @@ class EmpiricalScrimmageResolver:
         self.context = context
         self.outcome_index = outcome_index
         self.player_profiles = player_profiles.copy()
+        if type(simulation_id) is not int or simulation_id < 0:
+            raise ValueError("simulation_id must be a non-negative integer")
+        if not np.isfinite(receiver_efficiency_shrinkage) or receiver_efficiency_shrinkage < 0:
+            raise ValueError("receiver_efficiency_shrinkage must be finite and non-negative")
         self.position_usage = position_usage or {}
+        self.simulation_id = simulation_id
+        self.receiver_efficiency_shrinkage = float(receiver_efficiency_shrinkage)
         self.audit: list[ScrimmageSampleAudit] = []
         self.sampled_rows: list[dict[str, Any]] = []
+        self._stats = {
+            str(row["player_id"]): _new_player_stats(row, simulation_id)
+            for _, row in self.player_profiles.iterrows()
+        }
+
+    @property
+    def statlines(self) -> pd.DataFrame:
+        """Current offensive player statlines, including zero-volume profiles."""
+        return pd.DataFrame(list(self._stats.values()))
+
+    def _apply_player_outcome(
+        self, action: str, team_profiles: pd.DataFrame, primary: pd.Series,
+        row: Any,
+    ) -> str | None:
+        player_id = str(primary["player_id"])
+        primary_stats = self._stats[player_id]
+        if action == "run":
+            if not _flag(row, "rush_attempt") and pd.isna(row.get("rusher_player_id")):
+                raise EmpiricalResolverError("sampled run lacks a credited rusher")
+            primary_stats["carries"] += 1
+            primary_stats["rushing_yards"] += int(round(_num(row.get("rushing_yards"), _num(row.get("yards_gained")))))
+            if _flag(row, "rush_touchdown"):
+                primary_stats["rushing_tds"] += 1
+            return None
+
+        sack = _flag(row, "sack")
+        attempt = _flag(row, "pass_attempt")
+        if sack:
+            primary_stats["sacks_taken"] += 1
+            return None
+        if not attempt:
+            raise EmpiricalResolverError("sampled pass is neither an attempt nor a sack")
+        primary_stats["pass_attempts"] += 1
+        has_target = pd.notna(row.get("receiver_player_id"))
+        receiver_id = None
+        receiver = None
+        receiver_stats = None
+        if has_target:
+            receiver = _choose_role_player(
+                team_profiles, team, "REC", np.random.default_rng(0),
+                self.position_usage.get(str(team), {}).get("REC", {}),
+            )
+            receiver_id = str(receiver["player_id"])
+            receiver_stats = self._stats[receiver_id]
+            receiver_stats["targets"] += 1
+        if _flag(row, "complete_pass") and not _flag(row, "interception"):
+            if receiver is None:
+                raise EmpiricalResolverError("completed sampled pass has no receiver attribution")
+            primary_stats["completions"] += 1
+            receiver_stats["receptions"] += 1
+            yards = _num(row.get("receiving_yards"), _num(row.get("yards_gained")))
+            factor = _receiver_yard_factor(
+                receiver, team_profiles, self.receiver_efficiency_shrinkage
+            )
+            credited_yards = int(round(yards * factor))
+            primary_stats["passing_yards"] += credited_yards
+            receiver_stats["receiving_yards"] += credited_yards
+            if _flag(row, "pass_touchdown"):
+                primary_stats["passing_tds"] += 1
+                receiver_stats["receiving_tds"] += 1
+        return receiver_id
 
     def __call__(
         self,
@@ -107,11 +176,13 @@ class EmpiricalScrimmageResolver:
         resolution = resolve_scrimmage_outcome(
             state, row, action, elapsed
         )
+        receiver_id = self._apply_player_outcome(action, team_profiles, player, row)
         self.sampled_rows.append({
             "team": team,
             "opponent": defense,
             "action": action,
             "player_id": player_id,
+            "receiver_id": receiver_id,
             "decision_source": decision_source,
             "decision_n": decision_n,
             "outcome_source": outcome_source,
