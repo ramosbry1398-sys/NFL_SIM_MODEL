@@ -1,0 +1,169 @@
+"""Pure shared game-state primitives for DriveSim 2.
+
+This module deliberately does not sample events or infer NFL event semantics.
+Callers must supply elapsed clock time and the post-event possession spot.
+All yardline values are from the current offense's perspective:
+100 = its own goal line; 0 = opponent goal line.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+
+class GameStateError(ValueError):
+    """Raised when a proposed game-state transition is invalid."""
+
+
+@dataclass(frozen=True)
+class GameState:
+    home_team: str
+    away_team: str
+    possession: str
+    period: int = 1
+    seconds_remaining: int = 900
+    home_score: int = 0
+    away_score: int = 0
+    down: int = 1
+    distance: int = 10
+    yardline_100: int = 75
+    drive_id: int = 1
+    plays_in_drive: int = 0
+    game_over: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.home_team or not self.away_team or self.home_team == self.away_team:
+            raise GameStateError("home_team and away_team must be distinct non-empty values")
+        if self.possession not in (self.home_team, self.away_team):
+            raise GameStateError("possession must be one of the two game teams")
+        if not 1 <= self.period <= 4:
+            raise GameStateError("period must be regulation period 1 through 4")
+        if not 0 <= self.seconds_remaining <= 900:
+            raise GameStateError("seconds_remaining must be between 0 and 900")
+        if self.home_score < 0 or self.away_score < 0:
+            raise GameStateError("scores cannot be negative")
+        if not 1 <= self.down <= 4:
+            raise GameStateError("down must be between 1 and 4")
+        if not 1 <= self.distance <= 100:
+            raise GameStateError("distance must be between 1 and 100")
+        if not 0 <= self.yardline_100 <= 100:
+            raise GameStateError("yardline_100 must be between 0 and 100")
+        if self.drive_id < 1 or self.plays_in_drive < 0:
+            raise GameStateError("drive_id must be positive and plays_in_drive non-negative")
+
+
+def opponent_of(state: GameState, team: str) -> str:
+    if team == state.home_team:
+        return state.away_team
+    if team == state.away_team:
+        return state.home_team
+    raise GameStateError(f"team {team!r} is not part of this game")
+
+
+def advance_clock(state: GameState, elapsed_seconds: int) -> GameState:
+    """Consume explicitly supplied elapsed time; period-boundary rules are separate."""
+    if state.game_over:
+        raise GameStateError("cannot advance the clock after game_over")
+    if not isinstance(elapsed_seconds, int) or elapsed_seconds < 0:
+        raise GameStateError("elapsed_seconds must be a non-negative integer")
+    if elapsed_seconds > state.seconds_remaining:
+        raise GameStateError("clock transition cannot cross a period boundary")
+    return replace(state, seconds_remaining=state.seconds_remaining - elapsed_seconds)
+
+
+def advance_ball(state: GameState, yards_gained: int) -> GameState:
+    """Move the ball without resolving downs, scoring, penalties, or possession."""
+    if not isinstance(yards_gained, int):
+        raise GameStateError("yards_gained must be an integer")
+    new_spot = state.yardline_100 - yards_gained
+    if not 0 <= new_spot <= 100:
+        raise GameStateError(
+            "ball movement crossed a goal line; resolve the scoring/safety event explicitly"
+        )
+    return replace(state, yardline_100=new_spot)
+
+
+def start_new_drive(
+    state: GameState,
+    new_possession: str,
+    yardline_100: int,
+) -> GameState:
+    """Start a drive with an explicit offense and its own-perspective spot."""
+    if new_possession not in (state.home_team, state.away_team):
+        raise GameStateError("new_possession must be one of the two game teams")
+    if not 0 <= yardline_100 <= 100:
+        raise GameStateError("yardline_100 must be between 0 and 100")
+    return replace(
+        state,
+        possession=new_possession,
+        down=1,
+        distance=max(1, min(10, yardline_100)),
+        yardline_100=yardline_100,
+        drive_id=state.drive_id + 1,
+        plays_in_drive=0,
+    )
+
+
+def record_scrimmage_play(
+    state: GameState,
+    yards_gained: int,
+    elapsed_seconds: int,
+) -> GameState:
+    """Apply a non-scoring, non-turnover scrimmage play and down progression.
+
+    A first down is earned when the ball reaches the line to gain. A failed
+    fourth down changes possession at the mirrored spot. Interceptions,
+    fumbles, touchdowns, safeties, and penalties require their own explicit
+    event transitions and are intentionally not inferred here.
+    """
+    if state.game_over:
+        raise GameStateError("cannot record a play after game_over")
+    clocked = advance_clock(state, elapsed_seconds)
+    moved = advance_ball(clocked, yards_gained)
+    new_plays = state.plays_in_drive + 1
+    if moved.yardline_100 <= state.distance:
+        return replace(
+            moved,
+            down=1,
+            distance=max(1, min(10, moved.yardline_100)),
+            plays_in_drive=new_plays,
+        )
+    if state.down == 4:
+        next_team = opponent_of(state, state.possession)
+        return start_new_drive(moved, next_team, 100 - moved.yardline_100)
+    return replace(
+        moved,
+        down=state.down + 1,
+        distance=state.distance - yards_gained,
+        plays_in_drive=new_plays,
+    )
+
+
+def award_points(state: GameState, scoring_team: str, points: int) -> GameState:
+    """Update score only; the caller must separately execute the ensuing try/kickoff."""
+    if state.game_over:
+        raise GameStateError("cannot score after game_over")
+    if scoring_team not in (state.home_team, state.away_team):
+        raise GameStateError("scoring_team must be one of the two game teams")
+    if points not in (1, 2, 3, 6, 7, 8):
+        raise GameStateError("points must be a supported football scoring value")
+    if scoring_team == state.home_team:
+        return replace(state, home_score=state.home_score + points)
+    return replace(state, away_score=state.away_score + points)
+
+
+def advance_period(state: GameState) -> GameState:
+    """Move to the next regulation period only after the current clock expires."""
+    if state.game_over:
+        raise GameStateError("game is already over")
+    if state.seconds_remaining != 0:
+        raise GameStateError("cannot advance period while time remains")
+    if state.period == 4:
+        return replace(state, game_over=True)
+    return replace(state, period=state.period + 1, seconds_remaining=900)
+
+
+def finish_game(state: GameState) -> GameState:
+    """Explicit terminal transition for a caller that has resolved game rules."""
+    if state.game_over:
+        raise GameStateError("game is already over")
+    return replace(state, game_over=True)
