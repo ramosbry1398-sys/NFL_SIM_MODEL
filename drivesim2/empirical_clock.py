@@ -28,7 +28,7 @@ class EmpiricalPlayClock:
         recent_weeks: int = 8,
         min_sample: int = 20,
         recency_decay: float = 0.88,
-        max_elapsed_seconds: int = 120,
+        max_elapsed_seconds: int = 900,
     ) -> None:
         if type(target_season) is not int or type(target_week) is not int:
             raise ValueError("target_season and target_week must be integers")
@@ -38,8 +38,8 @@ class EmpiricalPlayClock:
             raise ValueError("min_sample must be a positive integer")
         if isinstance(recency_decay, bool) or not np.isfinite(recency_decay) or not 0 < recency_decay <= 1:
             raise ValueError("recency_decay must be finite and in (0, 1]")
-        if type(max_elapsed_seconds) is not int or max_elapsed_seconds < 1:
-            raise ValueError("max_elapsed_seconds must be a positive integer")
+        if type(max_elapsed_seconds) is not int or not 1 <= max_elapsed_seconds <= 900:
+            raise ValueError("max_elapsed_seconds must be an integer from 1 through 900")
 
         required = {
             "season", "week", "game_id", "play_id", "qtr",
