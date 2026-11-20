@@ -48,9 +48,9 @@ The new research-only game-model components are:
   possession and offense-relative field position, without assuming kickoff
   team-label semantics.
 
-- `game_model_context.py` / `test_game_model_context.py`: binds the
-  opening-drive, decision, and clock indexes to one matchup cutoff and seeded
-  RNG interface.
+- `game_model_context.py` / `test_game_model_context.py`: binds opening-drive,
+  pass/run/special decision, try-choice, and clock indexes to one matchup
+  cutoff and seeded RNG interface.
 - `game_loop.py` / `test_game_loop.py`: runs a phase-aware shared-state loop
   through scrimmage, try, kickoff, free-kick, period-end, and game-over phases.
 - `scrimmage_outcome_adapter.py` / `test_scrimmage_outcome_adapter.py`:
