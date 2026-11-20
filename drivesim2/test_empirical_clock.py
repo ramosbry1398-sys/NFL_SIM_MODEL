@@ -78,3 +78,14 @@ def test_clock_model_fails_closed_below_action_support():
     )
     with pytest.raises(EmpiricalClockError, match="no clock pool meets min_sample"):
         clock.sample("punt", np.random.default_rng(2))
+
+
+
+def test_clock_model_retains_long_same_period_stoppage_intervals():
+    frame = _pbp().iloc[:2].copy()
+    frame.loc[frame.index[1], "game_seconds_remaining"] = 700
+    clock = EmpiricalPlayClock(
+        frame, target_season=2025, target_week=5,
+        recent_weeks=4, min_sample=1,
+    )
+    assert clock.frame["_elapsed"].tolist() == [200.0]
