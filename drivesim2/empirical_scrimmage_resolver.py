@@ -45,6 +45,20 @@ class ScrimmageSampleAudit:
     elapsed_seconds: int
 
 
+@dataclass(frozen=True)
+class SpecialSampleAudit:
+    event_index: int
+    team: str
+    event_type: str
+    decision_source: str
+    decision_n: int
+    outcome_source: str
+    outcome_n: int
+    clock_source: str
+    clock_n: int
+    elapsed_seconds: int
+
+
 class EmpiricalScrimmageResolver:
     """Resolve pass/run decisions using the same pregame empirical indexes.
 
@@ -61,6 +75,8 @@ class EmpiricalScrimmageResolver:
         simulation_id: int = 0,
         receiver_efficiency_shrinkage: float = 20.0,
         turnover_index: Any | None = None,
+        special_event_sampler: Any | None = None,
+        special_transition_index: Any | None = None,
     ) -> None:
         required = {"team", "player_id", "position"}
         missing = required - set(player_profiles.columns)
@@ -69,6 +85,8 @@ class EmpiricalScrimmageResolver:
         self.context = context
         self.outcome_index = outcome_index
         self.turnover_index = turnover_index
+        self.special_event_sampler = special_event_sampler
+        self.special_transition_index = special_transition_index
         self.player_profiles = player_profiles.copy()
         if type(simulation_id) is not int or simulation_id < 0:
             raise ValueError("simulation_id must be a non-negative integer")
@@ -78,6 +96,7 @@ class EmpiricalScrimmageResolver:
         self.simulation_id = simulation_id
         self.receiver_efficiency_shrinkage = float(receiver_efficiency_shrinkage)
         self.audit: list[ScrimmageSampleAudit] = []
+        self.special_audit: list[SpecialSampleAudit] = []
         self.sampled_rows: list[dict[str, Any]] = []
         self._stats = {
             str(row["player_id"]): _new_player_stats(row, simulation_id)
@@ -167,9 +186,48 @@ class EmpiricalScrimmageResolver:
                 f"scrimmage resolver cannot handle phase {phase!r}"
             )
         action, decision_source, decision_n = context.choose_decision(state, rng)
+        if action in {"punt", "field_goal"}:
+            if self.special_event_sampler is None or self.special_transition_index is None:
+                raise EmpiricalResolverError(
+                    f"{action} decision requires an empirical special-event sampler and transition index"
+                )
+            sampled = self.special_event_sampler.sample(action, state.possession, rng)
+            special_row = sampled.get("row")
+            if special_row is None:
+                raise EmpiricalResolverError(
+                    f"empirical {action} sample did not contain an outcome row"
+                )
+            elapsed, clock_source, clock_n = context.sample_elapsed(action, rng)
+            resolution = self.special_transition_index.resolve(
+                state, special_row, action, elapsed
+            )
+            self.special_audit.append(SpecialSampleAudit(
+                event_index=len(self.special_audit),
+                team=state.possession,
+                event_type=action,
+                decision_source=decision_source,
+                decision_n=int(decision_n),
+                outcome_source=str(sampled.get("source", "unknown")),
+                outcome_n=int(sampled.get("n", 0)),
+                clock_source=clock_source,
+                clock_n=int(clock_n),
+                elapsed_seconds=int(resolution.elapsed_seconds),
+            ))
+            self.sampled_rows.append({
+                "team": state.possession,
+                "action": action,
+                "decision_source": decision_source,
+                "decision_n": int(decision_n),
+                "outcome_source": str(sampled.get("source", "unknown")),
+                "outcome_n": int(sampled.get("n", 0)),
+                "clock_source": clock_source,
+                "clock_n": int(clock_n),
+                "row": dict(special_row),
+            })
+            return resolution
         if action not in {"pass", "run"}:
             raise EmpiricalResolverError(
-                f"decision selected {action!r}; special-event resolver is not yet integrated"
+                f"decision selected unsupported action {action!r}"
             )
         team = state.possession
         defense = (
