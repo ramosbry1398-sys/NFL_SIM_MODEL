@@ -30,7 +30,7 @@ def _team(frame: pd.DataFrame, name: str) -> pd.Series:
 
 
 def _next_live_scrimmage_audit(raw_pbp: pd.DataFrame, turnovers: pd.DataFrame) -> pd.DataFrame:
-    required = {"game_id", "play_id", "posteam", "defteam", "return_touchdown"}
+    required = {"game_id", "play_id", "posteam", "defteam"}
     missing = required - set(raw_pbp.columns)
     if missing:
         raise ValueError(
@@ -247,6 +247,10 @@ def build_turnover_transition_audit(
     compact = audit.loc[:, present].sort_values(
         ["audit_event", "game_id", "play_id"], kind="stable"
     ).reset_index(drop=True)
+    compact = compact.merge(
+        sequence, on=["_audit_row_index", "audit_event"],
+        how="left", validate="one_to_one",
+    )
 
     return {
         "rows": compact,
