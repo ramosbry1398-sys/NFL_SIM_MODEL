@@ -59,6 +59,11 @@ class EmpiricalPhaseResolver:
         self.try_audit: list[TrySampleAudit] = []
         self.kickoff_audit: list[KickoffSampleAudit] = []
 
+    def reset(self) -> None:
+        """Clear per-game conversion and kickoff audit records."""
+        self.try_audit.clear()
+        self.kickoff_audit.clear()
+
     def __call__(
         self,
         state: GameState,
