@@ -68,9 +68,16 @@ stable transition contract, but the adapter is not yet wired to the existing
 player-statline sampler. Special-team resolution, turnovers, coupled player
 outcomes, and overtime remain model-building work.
 
-Kick outcomes, possession transitions, clock/period advancement, and the
-decision/clock models' integration into a single game loop remain separate
-model-building work.
+The shared loop now binds opening possession/field position, drive and try
+decisions, empirical clock sampling, ordinary pass/run progression, touchdown
+tries, kickoffs, and period advancement. Remaining integration work is to wire
+the existing player-statline sampler into the loop and resolve punt, field-goal
+miss, kickoff/free-kick return, interception, fumble, and overtime transitions.
+
+The kickoff and turnover audits also report the first subsequent live
+scrimmage row and observed team/field-position labels; return-touchdown rows are
+skipped when an intervening try and kickoff make the next scrimmage row
+non-immediate. These diagnostics do not approve event execution.
 
 The empirical statline core now also validates its configuration, derives
 first downs from simulated yards gained rather than historical first-down
