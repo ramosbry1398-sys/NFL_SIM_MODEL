@@ -1,0 +1,189 @@
+"""Empirical next-live-play transitions for interceptions and lost fumbles."""
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+try:
+    from drive_decision_index import _classify
+    from event_transitions import EventResolution
+    from game_state import GameState
+except ImportError:
+    from .drive_decision_index import _classify
+    from .event_transitions import EventResolution
+    from .game_state import GameState
+
+
+class TurnoverTransitionError(RuntimeError):
+    """Raised when a sampled turnover has no validated observed continuation."""
+
+
+class EmpiricalTurnoverTransitionIndex:
+    """Pair historical turnover rows with the next live scrimmage row.
+
+    The paired row supplies observed next possession and offense-relative spot.
+    Return touchdowns, missing continuations, and unexpected possession labels
+    are not converted into guessed NFL rules; they remain unsupported.
+    """
+
+    def __init__(
+        self,
+        raw_pbp: pd.DataFrame,
+        target_season: int,
+        target_week: int,
+        game_date: str | None = None,
+    ) -> None:
+        required = {
+            "season", "week", "game_id", "play_id", "posteam", "defteam",
+            "yardline_100", "interception", "fumble_lost", "return_touchdown",
+        }
+        missing = required - set(raw_pbp.columns)
+        if missing:
+            raise TurnoverTransitionError(
+                f"raw_pbp missing turnover-transition columns: {sorted(missing)}"
+            )
+        frame = raw_pbp.copy()
+        frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
+        frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
+        frame = frame.loc[
+            (frame["_season"] * 100 + frame["_week"])
+            < (int(target_season) * 100 + int(target_week))
+        ].copy()
+        if game_date is not None:
+            if "game_date" not in frame:
+                raise TurnoverTransitionError(
+                    "game_date cutoff requested but raw_pbp has no game_date"
+                )
+            dates = pd.to_datetime(frame["game_date"], errors="coerce").dt.date
+            frame = frame.loc[dates < pd.Timestamp(game_date).date()].copy()
+        if "season_type" in frame:
+            frame = frame.loc[
+                frame["season_type"].astype("string").str.upper().eq("REG")
+            ].copy()
+        if frame.empty:
+            raise TurnoverTransitionError("no pregame regular-season rows remain")
+
+        frame["_play_id_num"] = pd.to_numeric(frame["play_id"], errors="coerce")
+        if frame["_play_id_num"].isna().any():
+            frame = frame.loc[frame["_play_id_num"].notna()].copy()
+        frame["_action"] = _classify(frame)
+        live = frame.loc[
+            frame["_action"].isin(["pass", "run"])
+            & ~pd.to_numeric(frame.get("no_play", 0), errors="coerce").fillna(0).eq(1)
+        ].sort_values(["game_id", "_play_id_num"], kind="stable")
+        self.live_by_game = {
+            game_id: group.reset_index(drop=True)
+            for game_id, group in live.groupby("game_id", sort=False)
+        }
+
+        int_flag = pd.to_numeric(frame["interception"], errors="coerce").fillna(0).eq(1)
+        fum_flag = pd.to_numeric(frame["fumble_lost"], errors="coerce").fillna(0).eq(1)
+        if (int_flag & fum_flag).any():
+            raise TurnoverTransitionError(
+                "historical turnover row cannot be both interception and fumble_lost"
+            )
+        turnovers = frame.loc[int_flag | fum_flag].copy()
+        turnovers["_turnover_type"] = np.where(int_flag.loc[turnovers.index], "interception", "fumble_lost")
+        self.transitions: dict[tuple[str, str, str], dict[str, Any]] = {}
+        self.audit = {
+            "pregame_rows": int(len(frame)),
+            "live_scrimmage_rows": int(len(live)),
+            "turnover_rows": int(len(turnovers)),
+            "paired": 0,
+            "return_touchdowns_blocked": 0,
+            "missing_next_live_play": 0,
+            "unexpected_next_possession": 0,
+        }
+        for event in turnovers.to_dict("records"):
+            key = (
+                str(event["game_id"]),
+                str(event["_play_id_num"]),
+                str(event["_turnover_type"]),
+            )
+            if int(pd.to_numeric(pd.Series([event["return_touchdown"]]), errors="coerce").fillna(0).iloc[0]) == 1:
+                self.transitions[key] = {"status": "return_touchdown"}
+                self.audit["return_touchdowns_blocked"] += 1
+                continue
+            group = self.live_by_game.get(event["game_id"])
+            if group is None:
+                self.transitions[key] = {"status": "missing_next_live_play"}
+                self.audit["missing_next_live_play"] += 1
+                continue
+            ids = group["_play_id_num"].to_numpy(dtype=float)
+            pos = int(ids.searchsorted(float(event["_play_id_num"]), side="right"))
+            if pos >= len(group):
+                self.transitions[key] = {"status": "missing_next_live_play"}
+                self.audit["missing_next_live_play"] += 1
+                continue
+            nxt = group.iloc[pos]
+            next_team = nxt.get("posteam")
+            if pd.isna(next_team) or str(next_team) != str(event["defteam"]):
+                self.transitions[key] = {
+                    "status": "unexpected_next_possession",
+                    "next_posteam": next_team,
+                    "expected_defteam": event["defteam"],
+                }
+                self.audit["unexpected_next_possession"] += 1
+                continue
+            spot = pd.to_numeric(pd.Series([nxt.get("yardline_100")]), errors="coerce").iloc[0]
+            if not np.isfinite(spot) or spot % 1 != 0 or not 1 <= int(spot) <= 100:
+                self.transitions[key] = {"status": "invalid_next_spot"}
+                continue
+            self.transitions[key] = {
+                "status": "paired",
+                "next_possession": str(next_team),
+                "next_yardline_100": int(spot),
+                "next_play_id": nxt.get("play_id"),
+            }
+            self.audit["paired"] += 1
+
+    def resolve(
+        self,
+        state: GameState,
+        row: Any,
+        event_type: str,
+        elapsed_seconds: int,
+    ) -> EventResolution:
+        if event_type not in {"interception", "fumble_lost"}:
+            raise TurnoverTransitionError(
+                "event_type must be interception or fumble_lost"
+            )
+        game_id = row.get("game_id")
+        play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
+        if pd.isna(game_id) or pd.isna(play_id):
+            raise TurnoverTransitionError("sampled turnover lacks game_id/play_id")
+        key = (str(game_id), str(float(play_id)), event_type)
+        transition = self.transitions.get(key)
+        if transition is None:
+            raise TurnoverTransitionError(
+                f"no pregame paired transition for sampled {event_type}"
+            )
+        status = transition["status"]
+        if status != "paired":
+            raise TurnoverTransitionError(
+                f"sampled {event_type} continuation is unsupported: {status}"
+            )
+        offense = str(row.get("posteam"))
+        defense = str(row.get("defteam"))
+        expected_opponent = (
+            state.away_team if state.possession == state.home_team else state.home_team
+        )
+        if offense != state.possession or defense != expected_opponent:
+            raise TurnoverTransitionError(
+                "sampled turnover teams do not match current game possession"
+            )
+        elapsed = int(elapsed_seconds)
+        if type(elapsed_seconds) is not int or elapsed < 0:
+            raise TurnoverTransitionError("elapsed_seconds must be a non-negative integer")
+        elapsed = min(elapsed, state.seconds_remaining)
+        next_phase = "period_end" if elapsed >= state.seconds_remaining else "scrimmage"
+        return EventResolution(
+            event_type=event_type,
+            event_team=state.possession,
+            next_possession=transition["next_possession"],
+            next_yardline_100=transition["next_yardline_100"],
+            elapsed_seconds=elapsed,
+            next_phase=next_phase,
+        )
