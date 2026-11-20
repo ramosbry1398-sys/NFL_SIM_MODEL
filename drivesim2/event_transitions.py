@@ -1,0 +1,185 @@
+"""Explicit, fail-closed event resolutions for DriveSim 2.
+
+The empirical sampler returns historical source rows, not fully resolved NFL
+rule outcomes. This module never converts kick distance, return yards, fumble
+recovery yards, or penalty fields into possession/field position by itself.
+A caller must provide the next possession, next spot, clock cost, score
+attribution, and next event phase.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from game_state import (
+    GameState,
+    advance_clock,
+    award_points,
+    finish_game,
+    opponent_of,
+    start_new_drive,
+)
+
+EventType = Literal[
+    "field_goal", "punt", "kickoff", "extra_point", "two_point",
+    "interception", "fumble_lost", "penalty",
+]
+NextPhase = Literal["scrimmage", "kickoff", "try", "period_end", "game_over"]
+
+_EVENT_TYPES = {
+    "field_goal", "punt", "kickoff", "extra_point", "two_point",
+    "interception", "fumble_lost", "penalty",
+}
+_NEXT_PHASES = {"scrimmage", "kickoff", "try", "period_end", "game_over"}
+_ALLOWED_POINTS = {
+    "field_goal": {0, 3},
+    "punt": {0, 6},
+    "kickoff": {0, 6},
+    "extra_point": {0, 1},
+    "two_point": {0, 2},
+    "interception": {0, 6},
+    "fumble_lost": {0, 6},
+    "penalty": {0, 2},
+}
+
+
+class EventTransitionError(ValueError):
+    """Raised when an event resolution is incomplete or contradictory."""
+
+
+@dataclass(frozen=True)
+class EventResolution:
+    event_type: EventType
+    event_team: str
+    next_possession: str
+    next_yardline_100: int
+    elapsed_seconds: int
+    next_phase: NextPhase
+    points_awarded: int = 0
+    scoring_team: str | None = None
+    next_down: int | None = None
+    next_distance: int | None = None
+
+
+@dataclass(frozen=True)
+class EventTransition:
+    state: GameState
+    event_type: str
+    next_phase: str
+    possession_changed: bool
+    points_awarded: int
+    scoring_team: str | None
+
+
+def apply_event_resolution(
+    state: GameState,
+    resolution: EventResolution,
+) -> EventTransition:
+    """Apply a fully normalized event result without inferring missing rules.
+
+    next_yardline_100 is expressed from next_possession's perspective. If
+    possession changes, a fresh drive is started. If it does not, the caller
+    may provide explicit next_down/next_distance (required for a penalty);
+    otherwise the existing down and distance are retained.
+
+    next_phase tells the game loop what kind of event must execute next.
+    This function does not itself sample that next event.
+    """
+    if state.game_over:
+        raise EventTransitionError("cannot apply an event after game_over")
+    if resolution.event_type not in _EVENT_TYPES:
+        raise EventTransitionError(f"unsupported event_type: {resolution.event_type!r}")
+    if resolution.event_team not in (state.home_team, state.away_team):
+        raise EventTransitionError("event_team must belong to this game")
+    if resolution.next_possession not in (state.home_team, state.away_team):
+        raise EventTransitionError("next_possession must belong to this game")
+    if resolution.next_phase not in _NEXT_PHASES:
+        raise EventTransitionError(f"unsupported next_phase: {resolution.next_phase!r}")
+    if type(resolution.next_yardline_100) is not int or not 1 <= resolution.next_yardline_100 <= 100:
+        raise EventTransitionError("next_yardline_100 must be an integer from 1 through 100")
+    if type(resolution.elapsed_seconds) is not int or resolution.elapsed_seconds < 0:
+        raise EventTransitionError("elapsed_seconds must be a non-negative integer")
+    if type(resolution.points_awarded) is not int or resolution.points_awarded not in _ALLOWED_POINTS[resolution.event_type]:
+        raise EventTransitionError(
+            f"invalid points_awarded for {resolution.event_type}: {resolution.points_awarded}"
+        )
+    if resolution.points_awarded:
+        if resolution.scoring_team not in (state.home_team, state.away_team):
+            raise EventTransitionError("scoring_team is required and must belong to this game")
+    elif resolution.scoring_team is not None:
+        raise EventTransitionError("scoring_team must be None when no points are awarded")
+
+    if resolution.event_type == "penalty":
+        if resolution.next_down is None or resolution.next_distance is None:
+            raise EventTransitionError(
+                "penalty resolution requires explicitly enforced next_down and next_distance"
+            )
+    if resolution.next_down is not None and (
+        type(resolution.next_down) is not int or not 1 <= resolution.next_down <= 4
+    ):
+        raise EventTransitionError("next_down must be an integer from 1 through 4")
+    if resolution.next_distance is not None and (
+        type(resolution.next_distance) is not int or not 1 <= resolution.next_distance <= 100
+    ):
+        raise EventTransitionError("next_distance must be an integer from 1 through 100")
+    if (resolution.next_down is None) != (resolution.next_distance is None):
+        raise EventTransitionError("next_down and next_distance must be supplied together")
+    if resolution.next_distance is not None and resolution.next_distance > resolution.next_yardline_100:
+        raise EventTransitionError("next_distance cannot exceed yards to the opponent goal line")
+
+    # Penalty rows are conditioned on penalty_team, which may be either side.
+    if resolution.event_type != "penalty" and resolution.event_team != state.possession:
+        raise EventTransitionError(
+            "event_team must match current possession for this event type"
+        )
+
+    updated = advance_clock(state, resolution.elapsed_seconds)
+    if resolution.points_awarded:
+        updated = award_points(updated, resolution.scoring_team, resolution.points_awarded)
+
+    changed = resolution.next_possession != state.possession
+    if changed:
+        if resolution.next_down is not None and (
+            resolution.next_down != 1
+            or resolution.next_distance != min(10, resolution.next_yardline_100)
+        ):
+            raise EventTransitionError(
+                "a possession change starts a new first-down series; do not override down/distance"
+            )
+        updated = start_new_drive(
+            updated,
+            resolution.next_possession,
+            resolution.next_yardline_100,
+        )
+    else:
+        distance = (
+            resolution.next_distance
+            if resolution.next_distance is not None
+            else updated.distance
+        )
+        down = resolution.next_down if resolution.next_down is not None else updated.down
+        if distance > resolution.next_yardline_100:
+            raise EventTransitionError("resolved distance exceeds remaining field")
+        updated = replace(
+            updated,
+            yardline_100=resolution.next_yardline_100,
+            down=down,
+            distance=distance,
+        )
+
+    if resolution.next_phase == "game_over":
+        updated = finish_game(updated)
+
+    return EventTransition(
+        state=updated,
+        event_type=resolution.event_type,
+        next_phase=resolution.next_phase,
+        possession_changed=changed,
+        points_awarded=resolution.points_awarded,
+        scoring_team=resolution.scoring_team,
+    )
+
+
+def require_opponent_possession(state: GameState, team: str) -> str:
+    """Return the opponent of team, validating team membership."""
+    return opponent_of(state, team)
