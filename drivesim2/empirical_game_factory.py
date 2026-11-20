@@ -14,6 +14,7 @@ try:
     from game_model_context import EmpiricalGameContext, GameModelConfig
     from special_event_sampler import EmpiricalEventSampler
     from turnover_transition_index import EmpiricalTurnoverTransitionIndex
+    from kickoff_transition_index import EmpiricalKickoffTransitionIndex
 except ImportError:
     from .drivesim2_empirical import SimConfig, _EmpiricalOutcomeIndex, _pregame, _regular_season
     from .empirical_phase_resolver import EmpiricalPhaseResolver
@@ -22,6 +23,7 @@ except ImportError:
     from .game_model_context import EmpiricalGameContext, GameModelConfig
     from .special_event_sampler import EmpiricalEventSampler
     from .turnover_transition_index import EmpiricalTurnoverTransitionIndex
+    from .kickoff_transition_index import EmpiricalKickoffTransitionIndex
 
 
 @dataclass
@@ -34,6 +36,7 @@ class EmpiricalGameBundle:
     scrimmage_resolver: EmpiricalScrimmageResolver
     outcome_index: Any
     turnover_index: EmpiricalTurnoverTransitionIndex
+    kickoff_index: EmpiricalKickoffTransitionIndex
     event_sampler: EmpiricalEventSampler
 
     def run(self, home_team: str, away_team: str, seed: int) -> GameSimulationResult:
@@ -87,6 +90,9 @@ def build_empirical_game_bundle(
     turnover_index = EmpiricalTurnoverTransitionIndex(
         raw_pbp, target_season, target_week, game_date=game_date
     )
+    kickoff_index = EmpiricalKickoffTransitionIndex(
+        raw_pbp, target_season, target_week, game_date=game_date
+    )
     event_sampler = EmpiricalEventSampler(
         raw_pbp,
         target_season,
@@ -105,7 +111,8 @@ def build_empirical_game_bundle(
         turnover_index=turnover_index,
     )
     resolver = EmpiricalPhaseResolver(
-        context, scrimmage_resolver, event_sampler
+        context, scrimmage_resolver, event_sampler,
+        kickoff_index=kickoff_index,
     )
     loop = EmpiricalGameLoop(context)
     return EmpiricalGameBundle(
@@ -115,5 +122,6 @@ def build_empirical_game_bundle(
         scrimmage_resolver=scrimmage_resolver,
         outcome_index=outcome_index,
         turnover_index=turnover_index,
+        kickoff_index=kickoff_index,
         event_sampler=event_sampler,
     )
