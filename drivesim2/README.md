@@ -27,7 +27,9 @@ The new research-only game-model components are:
 - `game_state.py` / `test_game_state.py`: pure shared game-state primitives,
   with strict state validation and regulation-only clock boundaries.
 - `event_transitions.py` / `test_event_transitions.py`: applies only fully
-  resolved event outcomes supplied by a caller. It does not translate raw
+  resolved event outcomes supplied by a caller. It now has explicit contracts
+  for offensive touchdowns, safeties, and turnovers on downs, including their
+  scoring, possession, and next-phase requirements. It does not translate raw
   historical kick/return/penalty fields into NFL rule decisions.
 - `kickoff_transition_audit.py` / `test_kickoff_transition_audit.py`:
   audits the kickoff sampler's pregame source pools and deliberately blocks
