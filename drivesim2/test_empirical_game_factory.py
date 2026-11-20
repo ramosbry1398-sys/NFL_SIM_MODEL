@@ -57,6 +57,35 @@ class _FakeLoop:
         return {"home": home, "away": away, "seed": seed, "resolver": resolver}
 
 
+
+def test_pregame_outcome_pool_accepts_missing_optional_play_id(monkeypatch):
+    monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
+    monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
+    monkeypatch.setattr(factory, "_eligible_scrimmage_rows", lambda frame: frame)
+
+    source = pd.DataFrame({
+        column: [1] for column in factory._OUTCOME_POOL_REQUIRED
+    })
+    result = factory._pregame_outcome_pool(source, 2025, 8)
+
+    assert "play_id" not in result.columns
+    assert set(result.columns) == factory._OUTCOME_POOL_REQUIRED
+
+
+def test_pregame_outcome_pool_preserves_play_id_when_available(monkeypatch):
+    monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
+    monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
+    monkeypatch.setattr(factory, "_eligible_scrimmage_rows", lambda frame: frame)
+
+    source = pd.DataFrame({
+        column: [1] for column in factory._OUTCOME_POOL_REQUIRED
+    })
+    source["play_id"] = [12345]
+    result = factory._pregame_outcome_pool(source, 2025, 8)
+
+    assert result["play_id"].tolist() == [12345]
+
+
 def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     monkeypatch.setattr(factory, "EmpiricalGameContext", _FakeContext)
     monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
