@@ -32,9 +32,13 @@ The new research-only game-model components are:
   scoring, possession, and next-phase requirements. It does not translate raw
   historical kick/return/penalty fields into NFL rule decisions.
 - `kickoff_transition_audit.py` / `test_kickoff_transition_audit.py`:
-  audits the kickoff sampler's pregame source pools and deliberately blocks
-  execution until team labels, next possession, next spot, and rule semantics
-  are validated.
+  audits the kickoff sampler's pregame source pools and records the unresolved
+  source-field semantics. The execution path does not infer receiving team
+  from kickoff-row labels.
+- `kickoff_transition_index.py` / `test_kickoff_transition_index.py`:
+  pairs a kickoff sample with the next live scrimmage row from the same
+  historical game. It uses observed next possession and field position,
+  conditions the kickoff draw at league level, and blocks return touchdowns.
 - `drive_decision_index.py` / `test_drive_decision_index.py`: learns
   pregame situation-conditioned pass/run/punt/field-goal decision frequencies
   from raw PBP. It excludes no-play rows and fails closed below the configured
@@ -70,9 +74,9 @@ The new research-only game-model components are:
   the decision index selects a punt or field goal because special-team
   transition semantics are not yet resolved.
 - `empirical_phase_resolver.py` / `test_empirical_phase_resolver.py`:
-  routes scrimmage phases to that resolver and conversion phases through the
-  empirical extra-point/two-point choice index, special-event sampler, and
-  conversion outcome adapter. Kickoff and free-kick phases remain blocked.
+  routes scrimmage, conversion, and ordinary kickoff phases through their
+  empirical indexes and normalized adapters. Kickoff return touchdowns and
+  free-kick phases remain blocked.
 - `turnover_transition_index.py` / `test_turnover_transition_index.py`:
   pairs each pregame interception/lost-fumble row with the next live scrimmage
   row in that historical game. It uses the observed next offense and
