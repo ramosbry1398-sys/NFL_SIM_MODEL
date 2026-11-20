@@ -248,3 +248,72 @@ def test_bundle_run_many_rejects_invalid_seed_inputs():
         bundle.run_many("HOME", "AWAY", [])
     with pytest.raises(ValueError, match="every seed"):
         bundle.run_many("HOME", "AWAY", [1, "bad"])
+
+
+
+def test_restore_rush_attempt_from_raw_uses_exact_shared_source_fields():
+    scrimmage = pd.DataFrame({
+        "season": [2024, 2024],
+        "week": [3, 3],
+        "game_id": ["G1", "G1"],
+        "game_date": ["2024-09-15", "2024-09-15"],
+        "posteam": ["HOME", "HOME"],
+        "defteam": ["AWAY", "AWAY"],
+        "play_type": ["run", "run"],
+        "down": [1.0, 2.0],
+        "ydstogo": [10.0, 4.0],
+        "yardline_100": [50.0, 46.0],
+        "rusher_player_id": ["RB1", "RB2"],
+        "rushing_yards": [4.0, 2.0],
+    })
+    raw = scrimmage.copy()
+    raw["rush_attempt"] = [1, 0]
+
+    restored = factory._restore_rush_attempt_from_raw(scrimmage, raw)
+
+    assert restored["rush_attempt"].tolist() == [1, 0]
+    assert restored.drop(columns="rush_attempt").equals(scrimmage)
+
+
+def test_restore_rush_attempt_from_raw_fails_on_ambiguous_source_flags():
+    scrimmage = pd.DataFrame({
+        "season": [2024],
+        "week": [3],
+        "game_id": ["G1"],
+        "game_date": ["2024-09-15"],
+        "posteam": ["HOME"],
+        "defteam": ["AWAY"],
+        "play_type": ["run"],
+        "down": [1.0],
+        "ydstogo": [10.0],
+        "yardline_100": [50.0],
+        "rusher_player_id": ["RB1"],
+        "rushing_yards": [4.0],
+    })
+    raw = pd.concat([scrimmage, scrimmage], ignore_index=True)
+    raw["rush_attempt"] = [0, 1]
+
+    with pytest.raises(ValueError, match="duplicate raw PBP keys disagree"):
+        factory._restore_rush_attempt_from_raw(scrimmage, raw)
+
+
+def test_restore_rush_attempt_from_raw_fails_on_unmatched_scrimmage_row():
+    scrimmage = pd.DataFrame({
+        "season": [2024],
+        "week": [3],
+        "game_id": ["G1"],
+        "game_date": ["2024-09-15"],
+        "posteam": ["HOME"],
+        "defteam": ["AWAY"],
+        "play_type": ["run"],
+        "down": [1.0],
+        "ydstogo": [10.0],
+        "yardline_100": [50.0],
+        "rusher_player_id": ["RB1"],
+        "rushing_yards": [4.0],
+    })
+    raw = scrimmage.iloc[0:0].copy()
+    raw["rush_attempt"] = pd.Series(dtype="int64")
+
+    with pytest.raises(ValueError, match="did not match raw PBP"):
+        factory._restore_rush_attempt_from_raw(scrimmage, raw)
