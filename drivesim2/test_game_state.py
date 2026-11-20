@@ -2,7 +2,7 @@ import pytest
 
 from game_state import (
     GameState, GameStateError, advance_ball, advance_clock, advance_period,
-    advance_clock, award_points, finish_game, opponent_of, record_scrimmage_play,
+    award_points, finish_game, opponent_of, record_scrimmage_play,
     start_new_drive,
 )
 
@@ -90,8 +90,12 @@ def test_period_advances_only_at_zero_and_regulation_end_is_explicit():
     state = _state(period=2, seconds_remaining=0)
     updated = advance_period(state)
     assert (updated.period, updated.seconds_remaining) == (3, 900)
-    final_period = advance_period(_state(period=4, seconds_remaining=0))
+    final_period = advance_period(_state(
+        period=4, seconds_remaining=0, home_score=10, away_score=7
+    ))
     assert final_period.game_over is True
+    with pytest.raises(GameStateError, match="overtime policy"):
+        advance_period(_state(period=4, seconds_remaining=0, home_score=10, away_score=10))
     with pytest.raises(GameStateError, match="while time remains"):
         advance_period(_state(period=1, seconds_remaining=1))
 
