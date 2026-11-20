@@ -35,6 +35,8 @@ class EmpiricalTurnoverTransitionIndex:
         target_week: int,
         game_date: str | None = None,
     ) -> None:
+        if type(target_season) is not int or type(target_week) is not int:
+            raise ValueError("target_season and target_week must be integers")
         required = {
             "season", "week", "game_id", "play_id", "posteam", "defteam",
             "yardline_100", "interception", "fumble_lost", "return_touchdown",
@@ -178,9 +180,9 @@ class EmpiricalTurnoverTransitionIndex:
             raise TurnoverTransitionError(
                 "sampled turnover teams do not match current game possession"
             )
-        elapsed = int(elapsed_seconds)
-        if type(elapsed_seconds) is not int or elapsed < 0:
+        if type(elapsed_seconds) is not int or elapsed_seconds < 0:
             raise TurnoverTransitionError("elapsed_seconds must be a non-negative integer")
+        elapsed = elapsed_seconds
         elapsed = min(elapsed, state.seconds_remaining)
         next_phase = "period_end" if elapsed >= state.seconds_remaining else "scrimmage"
         return EventResolution(
