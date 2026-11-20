@@ -1,0 +1,88 @@
+import pandas as pd
+import pytest
+
+from game_state import GameState
+from kickoff_transition_index import (
+    EmpiricalKickoffTransitionIndex, KickoffTransitionError,
+)
+
+
+def _raw():
+    return pd.DataFrame([
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G1",
+         "play_id": 10, "play_type": "kickoff", "posteam": "AWAY",
+         "kickoff_attempt": 1, "return_touchdown": 0,
+         "yardline_100": 35, "qtr": 1, "game_seconds_remaining": 800},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G1",
+         "play_id": 11, "play_type": "run", "posteam": "HOME", "rush_attempt": 1,
+         "return_touchdown": 0, "yardline_100": 75, "qtr": 1,
+         "game_seconds_remaining": 790},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G2",
+         "play_id": 10, "play_type": "kickoff", "posteam": "AWAY",
+         "kickoff_attempt": 1, "return_touchdown": 1,
+         "yardline_100": 35, "qtr": 2, "game_seconds_remaining": 0},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G2",
+         "play_id": 11, "play_type": "pass", "posteam": "HOME", "pass_attempt": 1,
+         "return_touchdown": 0, "yardline_100": 75, "qtr": 2,
+         "game_seconds_remaining": 900},
+        {"season": 2025, "season_type": "POST", "week": 1, "game_id": "G3",
+         "play_id": 10, "play_type": "kickoff", "posteam": "AWAY",
+         "kickoff_attempt": 1, "return_touchdown": 0,
+         "yardline_100": 35, "qtr": 1, "game_seconds_remaining": 800},
+        {"season": 2025, "season_type": "POST", "week": 1, "game_id": "G3",
+         "play_id": 11, "play_type": "run", "posteam": "HOME", "rush_attempt": 1,
+         "return_touchdown": 0, "yardline_100": 75, "qtr": 1,
+         "game_seconds_remaining": 790},
+    ])
+
+
+def _state(**changes):
+    values = {
+        "home_team": "HOME", "away_team": "AWAY", "possession": "AWAY",
+        "seconds_remaining": 500, "yardline_100": 15, "down": 1, "distance": 10,
+    }
+    values.update(changes)
+    return GameState(**values)
+
+
+def test_kickoff_pairs_to_next_live_scrimmage_without_using_kickoff_team_labels():
+    index = EmpiricalKickoffTransitionIndex(_raw(), 2025, 2)
+    assert index.audit["paired"] == 1
+    assert index.audit["return_touchdowns_blocked"] == 1
+    result = index.resolve(_state(), _raw().iloc[0])
+    assert result.event_type == "kickoff"
+    assert result.event_team == "AWAY"
+    assert result.next_possession == "HOME"
+    assert result.next_yardline_100 == 75
+    assert result.elapsed_seconds == 10
+    assert result.next_phase == "scrimmage"
+
+
+def test_kickoff_return_touchdown_and_wrong_next_team_fail_closed():
+    index = EmpiricalKickoffTransitionIndex(_raw(), 2025, 2)
+    with pytest.raises(KickoffTransitionError, match="return_touchdown"):
+        index.resolve(_state(), _raw().iloc[2])
+    with pytest.raises(KickoffTransitionError, match="not the opponent"):
+        index.resolve(_state(possession="HOME"), _raw().iloc[0])
+
+
+def test_kickoff_period_boundary_consumes_remaining_clock_and_defers_scrimmage():
+    raw = _raw().iloc[:2].copy()
+    raw.loc[0, "qtr"] = 1
+    raw.loc[0, "game_seconds_remaining"] = 0
+    raw.loc[1, "qtr"] = 2
+    raw.loc[1, "game_seconds_remaining"] = 900
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    result = index.resolve(_state(seconds_remaining=0), raw.iloc[0])
+    assert result.elapsed_seconds == 0
+    assert result.next_phase == "scrimmage"
+
+
+def test_kickoff_index_excludes_target_week_and_postseason():
+    raw = _raw()
+    later = raw.iloc[:2].copy()
+    later["week"] = 2
+    index = EmpiricalKickoffTransitionIndex(
+        pd.concat([raw, later], ignore_index=True), 2025, 2,
+    )
+    assert index.audit["kickoff_rows"] == 1
