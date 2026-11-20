@@ -252,7 +252,7 @@ def audit_kickoff_transition_pools(
     )
     all_rows = all_rows.reset_index(drop=True).copy()
     all_rows["_audit_pool_row_id"] = range(len(all_rows))
-    sequence = _next_live_scrimmage_sequence(compact, all_rows)
+    sequence = _next_live_scrimmage_sequence(raw_pbp, all_rows)
     all_rows = all_rows.merge(
         sequence, on="_audit_pool_row_id", how="left", validate="one_to_one"
     )
