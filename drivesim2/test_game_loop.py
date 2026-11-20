@@ -5,6 +5,7 @@ from event_transitions import EventResolution
 from game_loop import EmpiricalGameLoop, GameLoopError
 from game_model_context import EmpiricalGameContext, GameModelConfig
 from game_state import GameStateError
+from scrimmage_outcome_adapter import resolve_scrimmage_outcome
 
 from test_game_model_context import _raw_pbp
 
@@ -154,3 +155,64 @@ def test_game_loop_defers_kickoff_until_next_period_after_last_second_touchdown(
     assert kickoff_step.seconds_remaining == 900
     assert result.final_state.game_over
     assert sorted([result.final_state.home_score, result.final_state.away_score]) == [0, 7]
+
+
+
+def test_game_loop_integrates_context_decision_clock_and_scrimmage_adapter():
+    loop = EmpiricalGameLoop(_context(), max_events=20)
+    scrimmage_count = 0
+
+    def resolver(state, phase, rng, context):
+        nonlocal scrimmage_count
+        if phase == "scrimmage" and scrimmage_count == 0:
+            scrimmage_count += 1
+            action, _, _ = context.choose_decision(state, rng)
+            elapsed, _, _ = context.sample_elapsed(action, rng)
+            assert action == "run"
+            return resolve_scrimmage_outcome(
+                state,
+                {
+                    "yards_gained": 5, "rush_attempt": 1,
+                    "rusher_player_id": "RB1", "rush_touchdown": 0,
+                    "touchdown": 0, "interception": 0, "fumble_lost": 0,
+                },
+                action, elapsed,
+            )
+        if phase == "scrimmage" and scrimmage_count == 1:
+            scrimmage_count += 1
+            return resolve_scrimmage_outcome(
+                state,
+                {
+                    "yards_gained": 5, "rush_attempt": 1,
+                    "rusher_player_id": "RB1", "rush_touchdown": 1,
+                    "touchdown": 1, "interception": 0, "fumble_lost": 0,
+                },
+                "run", 5,
+            )
+        if phase == "try":
+            return EventResolution(
+                event_type="extra_point", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=0, next_phase="kickoff",
+                points_awarded=1, scoring_team=state.possession,
+            )
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team=state.possession,
+                next_possession=opponent(state), next_yardline_100=75,
+                elapsed_seconds=0, next_phase="scrimmage",
+            )
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=state.seconds_remaining, next_phase="period_end",
+            next_down=1, next_distance=min(10, state.yardline_100),
+        )
+
+    result = loop.run("HOME", "AWAY", 20261120, resolver)
+    assert result.final_state.game_over
+    assert result.trace[0].event_type == "scrimmage"
+    assert result.trace[0].seconds_remaining < 900
+    assert result.trace[1].event_type == "touchdown"
+    assert result.trace[2].event_type == "extra_point"
+    assert result.trace[3].event_type == "kickoff"
