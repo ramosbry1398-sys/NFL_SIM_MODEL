@@ -137,6 +137,10 @@ class EmpiricalGameLoop:
                 raise
             state = transition.state
             phase_after = transition.next_phase
+            if phase_after == "period_end" and state.seconds_remaining != 0:
+                raise GameLoopError(
+                    "resolver cannot end a period while game clock remains"
+                )
             trace.append(GameStep(
                 event_index=event_index,
                 phase_before=phase,
