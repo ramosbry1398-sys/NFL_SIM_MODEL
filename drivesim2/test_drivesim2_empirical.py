@@ -488,7 +488,7 @@ def test_invalid_simulation_config_fails_fast(kwargs):
 
 
 @pytest.mark.parametrize("missing_column", [
-    "passer_player_id", "interception", "fumble_lost",
+    "passer_player_id", "rush_attempt", "interception", "fumble_lost",
     "touchdown", "pass_touchdown", "rush_touchdown",
 ])
 def test_required_stat_outcome_fields_fail_fast(missing_column):
