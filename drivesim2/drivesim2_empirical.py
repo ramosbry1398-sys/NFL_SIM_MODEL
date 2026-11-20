@@ -296,6 +296,7 @@ def _make_profiles(
         ].groupby(["posteam", "_rusher"])["_pw"].sum()
         target_counts = recent_pbp.loc[
             recent_pbp["action"].eq("pass")
+            & pd.to_numeric(recent_pbp["pass_attempt"], errors="coerce").fillna(0).eq(1)
             & recent_pbp["receiver_player_id"].notna()
         ].groupby(["posteam", "_receiver"])["_pw"].sum()
         profiles["_pid"] = profiles["player_id"].astype("string")
@@ -831,8 +832,8 @@ def _simulate_team(
             qb_stats = stats[str(qb["player_id"])]
             sack = _flag(row, "sack")
             attempt = _flag(row, "pass_attempt")
-            completed = _flag(row, "complete_pass") and not _flag(row, "interception")
-            has_target = (not sack) and pd.notna(row.get("receiver_player_id"))
+            completed = attempt and _flag(row, "complete_pass") and not _flag(row, "interception")
+            has_target = attempt and (not sack) and pd.notna(row.get("receiver_player_id"))
             if completed and not has_target:
                 raise SimulationDataError(
                     "Completed pass outcome has no identifiable receiver; "
