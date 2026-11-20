@@ -99,6 +99,18 @@ class EmpiricalGameLoop:
         trace: list[GameStep] = []
 
         for event_index in range(self.max_events):
+            if phase == "kickoff" and state.period == 4 and state.seconds_remaining == 0:
+                if state.home_score != state.away_score:
+                    state = finish_game(state)
+                    return GameSimulationResult(
+                        final_state=state,
+                        opening_audit=opening_audit,
+                        trace=tuple(trace),
+                    )
+                raise GameLoopError(
+                    "tied regulation requires an explicit overtime policy"
+                )
+
             if phase == "period_end":
                 state = advance_period(state)
                 if state.game_over:
