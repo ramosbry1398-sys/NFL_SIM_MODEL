@@ -67,3 +67,23 @@ def test_decision_index_does_not_classify_kickoffs_as_runs():
         recent_weeks=4, min_sample=4,
     )
     assert "kickoff" not in set(index.frame["_action"].astype(str))
+
+
+
+def test_decision_index_excludes_no_play_penalties_and_special_teams_kickoffs():
+    frame = _pbp()
+    no_play = frame.iloc[0].copy()
+    no_play["play_type"] = "pass"
+    no_play["pass_attempt"] = 1
+    no_play["no_play"] = 1
+    penalty_no_play = frame.iloc[1].copy()
+    penalty_no_play["play_type"] = "run"
+    penalty_no_play["rush_attempt"] = 1
+    penalty_no_play["penalty_no_play"] = 1
+    excluded = pd.DataFrame([no_play, penalty_no_play])
+    index = EmpiricalDriveDecisionIndex(
+        pd.concat([frame, excluded], ignore_index=True),
+        target_season=2025, target_week=5,
+        recent_weeks=4, min_sample=4,
+    )
+    assert len(index.frame) == len(frame)
