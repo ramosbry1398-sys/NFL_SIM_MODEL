@@ -81,7 +81,7 @@ def test_empirical_resolver_fails_closed_on_special_team_decision():
     resolver = EmpiricalScrimmageResolver(
         PuntContext(), _OutcomeIndex(pd.Series()), profiles,
     )
-    with pytest.raises(EmpiricalResolverError, match="special-event resolver"):
+    with pytest.raises(EmpiricalResolverError, match="special-event sampler and transition index"):
         resolver(_state(), "scrimmage", np.random.default_rng(1), PuntContext())
 
 
