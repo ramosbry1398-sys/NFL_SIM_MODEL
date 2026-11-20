@@ -131,8 +131,10 @@ class EmpiricalScrimmageResolver:
         if action == "run":
             if _flag(row, "interception"):
                 raise EmpiricalResolverError("run outcome cannot be an interception")
-            if not _flag(row, "rush_attempt") and pd.isna(row.get("rusher_player_id")):
-                raise EmpiricalResolverError("sampled run lacks a credited rusher")
+            if not _flag(row, "rush_attempt") or pd.isna(row.get("rusher_player_id")):
+                raise EmpiricalResolverError(
+                    "sampled run lacks an explicitly credited rushing attempt and rusher"
+                )
             primary_stats["carries"] += 1
             primary_stats["rushing_yards"] += int(round(_num(row.get("rushing_yards"), _num(row.get("yards_gained")))))
             if _flag(row, "rush_touchdown") and not _flag(row, "fumble_lost"):
