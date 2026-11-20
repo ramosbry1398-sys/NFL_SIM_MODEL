@@ -147,6 +147,10 @@ into the empirical player-statline loop:
   with the next live scrimmage row from the same historical game. It uses the
   observed next offense and offense-relative field position rather than
   reconstructing return rules. Return touchdowns and unpaired rows are blocked.
+- `empirical_game_factory.py` assembles the cutoff-consistent game context,
+  empirical outcome indexes, special-event sampler, scrimmage/phase resolvers,
+  and shared game loop into one reusable matchup bundle. It preserves all
+  support gates; it does not claim unsupported kick phases are executable.
 
 The historical special-event sampler does not itself provide all of those
 resolved values. In particular, kick distance and return yards are not
@@ -199,6 +203,7 @@ validated against the frozen target-game audits.
 - `empirical_scrimmage_resolver.py` and `test_empirical_scrimmage_resolver.py`: integrated pass/run game-state and player-statline resolution
 - `empirical_phase_resolver.py` and `test_empirical_phase_resolver.py`: composite scrimmage/try phase routing
 - `turnover_transition_index.py` and `test_turnover_transition_index.py`: observed next-live-play turnover continuation
+- `empirical_game_factory.py` and `test_empirical_game_factory.py`: matchup bundle wiring
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
