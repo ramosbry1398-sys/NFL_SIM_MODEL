@@ -45,7 +45,7 @@ def _raw():
             "play_type": "pass", "pass_attempt": 1, "passer_player_id": "Q1",
             "yardline_100": 70, "qtr": 1, "game_seconds_remaining": 650,
         },
-    ], index=[100, 200, 300, 400])
+    ], index=[100, 200, 300, 400, 500, 600])
 
 
 def _anomalies():
