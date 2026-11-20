@@ -32,6 +32,10 @@ class _FakeScrimmageResolver(_FakeIndex):
         self.audit = []
         self.sampled_rows = []
         self.special_audit = []
+        self.reset_ids = []
+
+    def reset(self, simulation_id=None):
+        self.reset_ids.append(simulation_id)
 
 
 class _FakePhaseResolver(_FakeIndex):
@@ -39,6 +43,10 @@ class _FakePhaseResolver(_FakeIndex):
         super().__init__(*args, **kwargs)
         self.try_audit = []
         self.kickoff_audit = []
+        self.reset_count = 0
+
+    def reset(self):
+        self.reset_count += 1
 
 
 class _FakeLoop:
@@ -158,3 +166,41 @@ def test_factory_from_tables_rejects_same_home_and_away_team():
             pd.DataFrame(), pd.DataFrame(), None,
             "HOME", "HOME", 2025, 8,
         )
+
+
+
+def test_bundle_run_many_resets_each_simulation_and_reuses_indexes(monkeypatch):
+    monkeypatch.setattr(factory, "EmpiricalGameContext", _FakeContext)
+    monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
+    monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
+    monkeypatch.setattr(factory, "_EmpiricalOutcomeIndex", _FakeIndex)
+    monkeypatch.setattr(factory, "EmpiricalTurnoverTransitionIndex", _FakeIndex)
+    monkeypatch.setattr(factory, "EmpiricalKickoffTransitionIndex", _FakeIndex)
+    monkeypatch.setattr(factory, "EmpiricalSpecialTransitionIndex", _FakeIndex)
+    monkeypatch.setattr(factory, "EmpiricalEventSampler", _FakeEventSampler)
+    monkeypatch.setattr(factory, "EmpiricalScrimmageResolver", _FakeScrimmageResolver)
+    monkeypatch.setattr(factory, "EmpiricalPhaseResolver", _FakePhaseResolver)
+    monkeypatch.setattr(factory, "EmpiricalGameLoop", _FakeLoop)
+    bundle = factory.build_empirical_game_bundle(
+        pd.DataFrame({"x": [1]}),
+        pd.DataFrame([{"team": "HOME", "player_id": "QB1", "position": "QB"}]),
+        2025, 8,
+        sim_config=SimConfig(recent_weeks=6),
+    )
+    results = bundle.run_many("HOME", "AWAY", [11, 22, 33], first_simulation_id=5)
+    assert len(results) == 3
+    assert [item.simulation["seed"] for item in results] == [11, 22, 33]
+    assert bundle.scrimmage_resolver.reset_ids == [5, 6, 7]
+    assert bundle.resolver.reset_count == 3
+
+
+def test_bundle_run_many_rejects_invalid_seed_inputs():
+    bundle = factory.EmpiricalGameBundle(
+        context=None, loop=None, resolver=None, scrimmage_resolver=None,
+        outcome_index=None, turnover_index=None, kickoff_index=None,
+        special_index=None, event_sampler=None,
+    )
+    with pytest.raises(ValueError, match="non-empty list or tuple"):
+        bundle.run_many("HOME", "AWAY", [])
+    with pytest.raises(ValueError, match="every seed"):
+        bundle.run_many("HOME", "AWAY", [1, "bad"])
