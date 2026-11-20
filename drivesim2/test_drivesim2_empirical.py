@@ -615,7 +615,7 @@ def test_outcome_sampler_fails_when_every_backoff_pool_is_below_minimum():
         indexed,
         SimConfig(recent_weeks=8, min_player_outcomes=1000, min_outcome_pool=5),
     )
-    with pytest.raises(SimulationDataError, match="no outcome pool meets min_outcome_pool"):
+    with pytest.raises(SimulationDataError, match="No empirical outcome pool meets min_outcome_pool"):
         sampler.sample(
             "UNKNOWN_OFFENSE", "UNKNOWN_DEFENSE", "pass",
             1, 10, 50, None, np.random.default_rng(11),
