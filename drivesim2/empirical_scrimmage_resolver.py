@@ -110,8 +110,14 @@ class EmpiricalScrimmageResolver:
 
         sack = _flag(row, "sack")
         attempt = _flag(row, "pass_attempt")
+        if attempt and sack:
+            raise EmpiricalResolverError(
+                "sampled pass cannot be both an attempt and a sack"
+            )
         if sack:
             primary_stats["sacks_taken"] += 1
+            if _flag(row, "fumble_lost"):
+                primary_stats["fumbles_lost"] += 1
             return None
         if not attempt:
             raise EmpiricalResolverError("sampled pass is neither an attempt nor a sack")
