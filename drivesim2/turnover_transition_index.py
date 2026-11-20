@@ -69,9 +69,13 @@ class EmpiricalTurnoverTransitionIndex:
         if frame["_play_id_num"].isna().any():
             frame = frame.loc[frame["_play_id_num"].notna()].copy()
         frame["_action"] = _classify(frame)
+        no_play = (
+            pd.to_numeric(frame["no_play"], errors="coerce").fillna(0).eq(1)
+            if "no_play" in frame
+            else pd.Series(False, index=frame.index)
+        )
         live = frame.loc[
-            frame["_action"].isin(["pass", "run"])
-            & ~pd.to_numeric(frame.get("no_play", 0), errors="coerce").fillna(0).eq(1)
+            frame["_action"].isin(["pass", "run"]) & ~no_play
         ].sort_values(["game_id", "_play_id_num"], kind="stable")
         self.live_by_game = {
             game_id: group.reset_index(drop=True)
