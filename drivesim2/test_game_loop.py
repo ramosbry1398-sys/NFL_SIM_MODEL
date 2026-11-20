@@ -263,3 +263,19 @@ def test_game_loop_integrates_empirical_try_choice_and_try_outcome():
     points = max(result.final_state.home_score, result.final_state.away_score)
     assert points == (7 if selected_try[0] == "extra_point" else 8)
     assert result.trace[1].event_type == selected_try[0]
+
+
+
+def test_game_loop_rejects_period_end_before_clock_expires():
+    loop = EmpiricalGameLoop(_context(), max_events=2)
+
+    def resolver(state, phase, rng, context):
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=0, next_phase="period_end",
+            next_down=1, next_distance=min(10, state.yardline_100),
+        )
+
+    with pytest.raises(GameLoopError, match="while game clock remains"):
+        loop.run("HOME", "AWAY", 20261120, resolver)
