@@ -11,10 +11,10 @@ import numpy as np
 import pandas as pd
 
 try:
-    from drive_decision_index import _classify
+    from drive_decision_index import _classify, _project_pbp
     from game_state import GameState
 except ImportError:
-    from .drive_decision_index import _classify
+    from .drive_decision_index import _classify, _project_pbp
     from .game_state import GameState
 
 
@@ -49,7 +49,7 @@ class EmpiricalOpeningDriveIndex:
         if missing:
             raise OpeningDriveError(f"raw_pbp missing opening-drive columns: {sorted(missing)}")
 
-        frame = raw_pbp.copy()
+        frame = _project_pbp(raw_pbp, required)
         frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
         frame = frame.loc[
