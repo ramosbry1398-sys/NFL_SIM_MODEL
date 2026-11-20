@@ -120,14 +120,21 @@ def _eligible_scrimmage_rows(frame: pd.DataFrame) -> pd.DataFrame:
 
     out = frame.copy()
     action = out["action"].astype("string").str.lower()
-    if "no_play" in out.columns:
-        no_play = pd.to_numeric(out["no_play"], errors="coerce").fillna(0).eq(1)
-        out = out.loc[~no_play].copy()
-        action = out["action"].astype("string").str.lower()
+    excluded_flags = pd.Series(False, index=out.index)
+    for column in ("no_play", "penalty_no_play", "extra_point_attempt", "two_point_attempt"):
+        if column in out.columns:
+            excluded_flags |= pd.to_numeric(
+                out[column], errors="coerce"
+            ).fillna(0).eq(1)
+    out = out.loc[~excluded_flags].copy()
+    action = out["action"].astype("string").str.lower()
 
     if "play_type" in out.columns:
         non_live_types = out["play_type"].astype("string").str.lower().isin(
-            ["no_play", "penalty", "timeout"]
+            [
+                "no_play", "penalty", "timeout", "kickoff", "punt",
+                "field_goal", "extra_point", "two_point", "conversion", "try",
+            ]
         )
         out = out.loc[~non_live_types].copy()
         action = out["action"].astype("string").str.lower()
