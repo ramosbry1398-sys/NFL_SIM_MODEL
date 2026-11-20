@@ -22,6 +22,8 @@ on:
       - "drivesim2/test_turnover_transition_audit.py"
       - "drivesim2/game_state.py"
       - "drivesim2/test_game_state.py"
+      - "drivesim2/event_transitions.py"
+      - "drivesim2/test_event_transitions.py"
       - ".github/workflows/drivesim2-adapter-tests.yml"
   pull_request:
     paths:
@@ -57,4 +59,4 @@ jobs:
         run: python profile_research_archive.py
       - name: Run research and empirical core tests
         working-directory: drivesim2
-        run: python -m pytest -q test_research_adapter.py test_drivesim2_empirical.py test_special_event_sampler.py test_target_pool_outcome_audit.py test_event_semantic_distribution_audit.py test_target_event_anomaly_audit.py test_turnover_transition_audit.py test_game_state.py
+        run: python -m pytest -q test_research_adapter.py test_drivesim2_empirical.py test_special_event_sampler.py test_target_pool_outcome_audit.py test_event_semantic_distribution_audit.py test_target_event_anomaly_audit.py test_turnover_transition_audit.py test_game_state.py test_event_transitions.py
