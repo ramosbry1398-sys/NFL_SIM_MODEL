@@ -121,3 +121,18 @@ def test_finish_game_is_explicit_and_terminal():
 def test_invalid_game_states_fail_closed(kwargs):
     with pytest.raises(GameStateError):
         _state(**kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"period": 1.5}, {"seconds_remaining": True}, {"home_score": 3.0},
+    {"down": 2.0}, {"distance": False}, {"yardline_100": 50.5},
+    {"drive_id": True}, {"plays_in_drive": 1.2}, {"game_over": 1},
+])
+def test_non_integer_or_non_boolean_state_fields_fail_closed(kwargs):
+    with pytest.raises(GameStateError):
+        _state(**kwargs)
+
+
+def test_boolean_points_are_not_accepted_as_integer_scores():
+    with pytest.raises(GameStateError, match="one scoring event"):
+        award_points(_state(), "HOME", True)
