@@ -64,6 +64,10 @@ player-identity table. Player identities and historical usage come from
 ## Important safeguards
 
 - No target-game or target-week PBP rows are sampled.
+- When a source contains `season_type`, model histories are restricted to
+  regular-season (`REG`) rows. This applies consistently to player profiles,
+  playcalling, outcomes, opening-drive initialization, clock intervals, and
+  special-event pools.
 - Pass outcomes require an actual pass-attempt or sack event. Target attribution
   requires a non-null receiver ID; completed passes without receiver identity or
   dedicated receiving yards are excluded.
