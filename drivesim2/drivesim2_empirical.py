@@ -67,7 +67,7 @@ _POS_ALIASES = {
 _REQUIRED_PBP = {
     "season", "week", "game_id", "game_date", "posteam", "defteam", "action",
     "down_bucket", "distance_bucket", "field_bucket", "yards_gained",
-    "pass_attempt", "sack", "complete_pass", "receiver_player_id",
+    "pass_attempt", "sack", "complete_pass", "rush_attempt", "receiver_player_id",
     "passer_player_id", "rusher_player_id", "rushing_yards", "receiving_yards",
     "interception", "fumble_lost", "touchdown", "pass_touchdown", "rush_touchdown",
 }
@@ -155,7 +155,10 @@ def _eligible_scrimmage_rows(frame: pd.DataFrame) -> pd.DataFrame:
     conflicting_pass_flags = pass_attempt & sack
     valid_pass = is_pass & (pass_attempt | sack) & ~conflicting_pass_flags
     valid_pass &= ~(completed & ~(has_receiver & has_receiving_yards))
-    valid_run = is_run & has_rusher & has_rushing_yards
+    # A populated rusher ID alone is not proof of an official rushing attempt.
+    # Exclude mislabeled/administrative rows before they enter outcome pools.
+    rush_attempt = pd.to_numeric(out["rush_attempt"], errors="coerce").fillna(0).eq(1)
+    valid_run = is_run & rush_attempt & has_rusher & has_rushing_yards
 
     return out.loc[valid_pass | valid_run].copy()
 
