@@ -31,6 +31,7 @@ class _FakeScrimmageResolver(_FakeIndex):
         self.statlines = pd.DataFrame()
         self.audit = []
         self.sampled_rows = []
+        self.special_audit = []
 
 
 class _FakePhaseResolver(_FakeIndex):
@@ -55,6 +56,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     monkeypatch.setattr(factory, "_EmpiricalOutcomeIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalTurnoverTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalKickoffTransitionIndex", _FakeIndex)
+    monkeypatch.setattr(factory, "EmpiricalSpecialTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalEventSampler", _FakeEventSampler)
     monkeypatch.setattr(factory, "EmpiricalScrimmageResolver", _FakeScrimmageResolver)
     monkeypatch.setattr(factory, "EmpiricalPhaseResolver", _FakePhaseResolver)
@@ -76,6 +78,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     assert isinstance(bundle.outcome_index, _FakeIndex)
     assert isinstance(bundle.turnover_index, _FakeIndex)
     assert isinstance(bundle.kickoff_index, _FakeIndex)
+    assert isinstance(bundle.special_index, _FakeIndex)
     assert isinstance(bundle.event_sampler, _FakeEventSampler)
     assert isinstance(bundle.scrimmage_resolver, _FakeScrimmageResolver)
     assert isinstance(bundle.resolver, _FakePhaseResolver)
@@ -88,6 +91,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     assert result.try_audit.empty
     assert result.kickoff_audit.empty
     assert result.event_sample_audit.empty
+    assert result.special_audit.empty
 
 
 def test_factory_rejects_inconsistent_model_recency_settings():
