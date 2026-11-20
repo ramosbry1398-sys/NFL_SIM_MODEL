@@ -125,12 +125,12 @@ class EmpiricalGameBundle:
 
 
 _OUTCOME_POOL_REQUIRED = {
-    "season", "week", "game_id", "play_id", "posteam", "defteam",
+    "season", "week", "game_id", "game_date", "play_id", "posteam", "defteam",
     "action", "down_bucket", "distance_bucket", "field_bucket",
     "passer_player_id", "rusher_player_id", "pass_attempt", "sack",
     "complete_pass", "receiver_player_id", "rushing_yards",
     "receiving_yards", "yards_gained", "pass_touchdown", "rush_touchdown",
-    "touchdown", "interception", "fumble_lost", "safety", "play_type",
+    "touchdown", "interception", "fumble_lost", "play_type",
 }
 
 
