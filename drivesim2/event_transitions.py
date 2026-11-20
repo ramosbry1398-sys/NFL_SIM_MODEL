@@ -168,8 +168,10 @@ def apply_event_resolution(
     elif resolution.event_type == "turnover_on_downs":
         if resolution.next_possession != opponent_of(state, state.possession):
             raise EventTransitionError("turnover on downs must transfer possession to the opponent")
-        if resolution.next_phase != "scrimmage":
-            raise EventTransitionError("turnover on downs must transition to scrimmage")
+        if resolution.next_phase not in {"scrimmage", "period_end", "game_over"}:
+            raise EventTransitionError(
+                "turnover on downs must transition to scrimmage or a terminal period phase"
+            )
 
     if resolution.next_phase == "free_kick" and resolution.event_type != "safety":
         raise EventTransitionError("free_kick phase is only valid after a safety")
