@@ -73,7 +73,7 @@ def _classify(frame: pd.DataFrame) -> pd.Series:
     no_play = flag("no_play") | flag("penalty_no_play") | play_type.isin(
         ["no_play", "penalty", "timeout", "kickoff", "extra_point"]
     )
-    result.loc[no_play] = "excluded"
+    result.loc[no_play] = pd.NA
     result.loc[~no_play & (play_type.eq("field_goal") | flag("field_goal_attempt"))] = "field_goal"
     result.loc[~no_play & (play_type.eq("punt") | flag("punt_attempt"))] = "punt"
     result.loc[
