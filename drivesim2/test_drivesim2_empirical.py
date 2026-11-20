@@ -251,6 +251,8 @@ def test_role_selection_fails_closed_when_no_player_has_role_usage():
 def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_completions():
     pbp, _, _, _, _ = _fixtures()
     pbp["no_play"] = 0
+    pbp["penalty_no_play"] = 0
+    pbp["two_point_attempt"] = 0
 
     invalid_run = pbp.loc[pbp["action"].eq("run")].iloc[[0]].copy()
     invalid_run["rusher_player_id"] = None
@@ -271,8 +273,16 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     untargeted_incompletion["incomplete_pass"] = 1
     untargeted_incompletion["pass_attempt"] = 1
 
+    penalty_no_play = pbp.loc[pbp["action"].eq("pass")].iloc[[2]].copy()
+    penalty_no_play["penalty_no_play"] = 1
+    conversion_attempt = pbp.loc[pbp["action"].eq("pass")].iloc[[3]].copy()
+    conversion_attempt["two_point_attempt"] = 1
+
     augmented = pd.concat(
-        [pbp, invalid_run, no_play, invalid_completion, untargeted_incompletion],
+        [
+            pbp, invalid_run, no_play, invalid_completion,
+            untargeted_incompletion, penalty_no_play, conversion_attempt,
+        ],
         ignore_index=True,
     )
     indexed = _attach_week_age(augmented)
