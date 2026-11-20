@@ -43,7 +43,7 @@ class EmpiricalGameRunResult:
     scrimmage_audit: pd.DataFrame
     try_audit: pd.DataFrame
     kickoff_audit: pd.DataFrame
-    sampled_scrimmage_rows: tuple[dict[str, Any], ...]
+    sampled_outcome_rows: tuple[dict[str, Any], ...]
     event_sample_audit: pd.DataFrame
     turnover_index_audit: dict[str, int]
     kickoff_index_audit: dict[str, int]
@@ -90,7 +90,7 @@ class EmpiricalGameBundle:
             scrimmage_audit=_audit_frame(self.scrimmage_resolver.audit),
             try_audit=_audit_frame(self.resolver.try_audit),
             kickoff_audit=_audit_frame(self.resolver.kickoff_audit),
-            sampled_scrimmage_rows=tuple(self.scrimmage_resolver.sampled_rows),
+            sampled_outcome_rows=tuple(self.scrimmage_resolver.sampled_rows),
             event_sample_audit=_audit_frame(self.event_sampler.audit),
             turnover_index_audit=dict(self.turnover_index.audit),
             kickoff_index_audit=dict(self.kickoff_index.audit),
