@@ -209,8 +209,10 @@ def _bucket_field(yardline_100: Any) -> str:
 def _normalise_weights(values: Iterable[float]) -> np.ndarray:
     weights = np.asarray(list(values), dtype=float)
     weights = np.where(np.isfinite(weights) & (weights > 0), weights, 0.0)
-    if weights.sum() <= 0:
-        return np.ones(len(weights), dtype=float) / max(1, len(weights))
+    if len(weights) == 0 or weights.sum() <= 0:
+        raise SimulationDataError(
+            "Cannot sample from an empty or zero-support weight vector"
+        )
     return weights / weights.sum()
 
 
