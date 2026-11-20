@@ -43,7 +43,15 @@ The new research-only game-model components are:
 - `empirical_clock.py` / `test_empirical_clock.py`: learns action-specific
   elapsed time between successive live-play starts in the same period. It
   excludes period-boundary intervals and fails closed below clock support.
-  This clock model is not yet integrated into a shared game loop.
+- `opening_drive_index.py` / `test_opening_drive_index.py`: samples the first
+  live scrimmage row from pregame historical games to initialize both opening
+  possession and offense-relative field position, without assuming kickoff
+  team-label semantics.
+
+These components are not yet integrated into a shared game loop. Kick
+outcomes, possession transitions, clock/period advancement, and the
+decision/clock/opening-drive models' integration remain separate model-building
+work.
 
 Kick outcomes, possession transitions, clock/period advancement, and the
 decision/clock models' integration into a single game loop remain separate
