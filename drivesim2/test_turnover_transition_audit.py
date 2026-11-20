@@ -24,6 +24,7 @@ def _raw():
         },
         {
             "game_id": "G1", "play_id": 30, "posteam": "AAA", "defteam": "BBB",
+            "play_type": "run", "rush_attempt": 1, "rusher_player_id": "R1",
             "fumbled_1_team": "AAA", "fumble_recovery_1_team": "AAA",
             "fumble_recovery_1_yards": 4, "return_yards": 0,
             "return_touchdown": 0, "td_team": None, "play_type": "run",
@@ -33,6 +34,16 @@ def _raw():
             "fumbled_1_team": "BBB", "fumble_recovery_1_team": "AAA",
             "fumble_recovery_1_yards": 0, "return_yards": 0,
             "return_touchdown": 0, "td_team": None, "play_type": "punt",
+        },
+        {
+            "game_id": "G1", "play_id": 15, "posteam": "BBB", "defteam": "AAA",
+            "play_type": "run", "rush_attempt": 1, "rusher_player_id": "R2",
+            "yardline_100": 55, "qtr": 1, "game_seconds_remaining": 700,
+        },
+        {
+            "game_id": "G1", "play_id": 50, "posteam": "AAA", "defteam": "BBB",
+            "play_type": "pass", "pass_attempt": 1, "passer_player_id": "Q1",
+            "yardline_100": 70, "qtr": 1, "game_seconds_remaining": 650,
         },
     ], index=[100, 200, 300, 400])
 
@@ -85,3 +96,18 @@ def test_rejects_missing_source_index():
         build_turnover_transition_audit(_raw(), pd.DataFrame([
             {"audit_event": "fumble_lost", "_audit_row_index": 999}
         ]))
+
+
+
+def test_turnover_audit_reports_next_live_scrimmage_possession():
+    result = build_turnover_transition_audit(_raw(), _anomalies())
+    sequence = result["next_live_scrimmage"].set_index("_audit_row_index")
+    assert sequence.loc[100, "next_live_play_id"] == 15
+    assert sequence.loc[100, "next_possession_relation"] == "next_scrimmage_defteam"
+    assert sequence.loc[200, "next_live_play_status"] == "skipped_return_touchdown"
+    assert sequence.loc[300, "next_live_play_id"] == 50
+    assert sequence.loc[300, "next_possession_relation"] == "next_scrimmage_posteam"
+    assert sequence.loc[400, "next_possession_relation"] == "next_scrimmage_posteam"
+    compact = result["rows"].set_index("_audit_row_index")
+    assert compact.loc[100, "next_posteam"] == "BBB"
+    assert compact.loc[400, "next_yardline_100"] == 70
