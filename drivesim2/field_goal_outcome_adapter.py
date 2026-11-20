@@ -22,6 +22,16 @@ class FieldGoalOutcomeError(ValueError):
     """Raised when a field-goal result lacks safe transition semantics."""
 
 
+def _flag(row: Any, name: str) -> bool:
+    value = row.get(name, 0)
+    if value is None or pd.isna(value):
+        return False
+    try:
+        return int(value) == 1
+    except (TypeError, ValueError):
+        return False
+
+
 def _result(value: Any) -> str:
     if value is None or pd.isna(value):
         raise FieldGoalOutcomeError("field_goal_result is missing")
@@ -51,6 +61,10 @@ def resolve_field_goal_outcome(
     elapsed = min(elapsed_seconds, state.seconds_remaining)
     period_expired = elapsed >= state.seconds_remaining
     result = _result(row["field_goal_result"])
+    if _flag(row, "return_touchdown") or _flag(row, "touchdown"):
+        raise FieldGoalOutcomeError(
+            "field-goal return touchdown requires explicit scoring-team and try resolution"
+        )
 
     if result == "made":
         if next_possession not in (None, state.possession):
