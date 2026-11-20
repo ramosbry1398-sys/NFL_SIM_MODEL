@@ -92,7 +92,10 @@ def audit_kickoff_transition_pools(
         )
 
     # Keep only sampler inputs plus optional semantic-audit fields.
-    keep = sorted(required_raw | (set(_FIELDS) & set(raw_pbp.columns)))
+    keep = sorted(
+        required_raw
+        | ({"season_type"} | (set(_FIELDS) & set(raw_pbp.columns)))
+    )
     compact = raw_pbp.loc[:, keep].copy()
     games = target_games.copy()
     games["season"] = pd.to_numeric(games["season"], errors="raise").astype(int)
