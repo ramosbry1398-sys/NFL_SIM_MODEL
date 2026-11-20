@@ -210,7 +210,7 @@ def test_opponent_helper_is_explicit():
 
 
 def test_offensive_touchdown_awards_points_and_moves_to_try_phase():
-    result = apply_event_resolution(_state(yardline_100=1), _resolution(
+    result = apply_event_resolution(_state(yardline_100=1, distance=1), _resolution(
         event_type="touchdown",
         next_possession="HOME",
         next_yardline_100=98,
