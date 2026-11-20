@@ -6,6 +6,7 @@ from empirical_scrimmage_resolver import (
     EmpiricalResolverError, EmpiricalScrimmageResolver,
 )
 from event_transitions import EventResolution
+from event_transitions import EventResolution
 from game_state import GameState
 
 
@@ -131,3 +132,96 @@ def test_empirical_resolver_accumulates_coherent_pass_and_receiver_statlines():
     assert stat.loc["WR1", "receiving_tds"] == 1
     assert stat.loc["QB1", "passing_yards"] == stat.loc["WR1", "receiving_yards"]
     assert stat.loc["QB1", "simulation_id"] == 7
+
+
+
+class _TurnoverIndex:
+    def __init__(self):
+        self.calls = []
+
+    def resolve(self, state, row, event_type, elapsed):
+        self.calls.append((event_type, elapsed))
+        return EventResolution(
+            event_type=event_type, event_team=state.possession,
+            next_possession="AWAY", next_yardline_100=60,
+            elapsed_seconds=elapsed, next_phase="scrimmage",
+        )
+
+
+def test_empirical_resolver_uses_observed_turnover_transition_and_credits_fumble():
+    context = _Context()
+    row = pd.Series({
+        "yards_gained": 3, "rushing_yards": 3, "rush_attempt": 1,
+        "rusher_player_id": "HIST_RB", "rush_touchdown": 0,
+        "touchdown": 0, "interception": 0, "fumble_lost": 1,
+    })
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB", "rusher_plays_w": 10},
+        {"team": "AWAY", "player_id": "RB2", "position": "RB"},
+    ])
+    turnover_index = _TurnoverIndex()
+    resolver = EmpiricalScrimmageResolver(
+        context, _OutcomeIndex(row), profiles,
+        {"HOME": {"RB": {"RB": 1.0}}},
+        turnover_index=turnover_index,
+    )
+    result = resolver(_state(), "scrimmage", np.random.default_rng(21), context)
+    assert result.event_type == "fumble_lost"
+    assert result.next_possession == "AWAY"
+    assert turnover_index.calls == [("fumble_lost", 7)]
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["RB1", "carries"] == 1
+    assert stat.loc["RB1", "fumbles_lost"] == 1
+    assert stat.loc["RB1", "rushing_yards"] == 3
+
+
+def test_empirical_resolver_credits_interception_to_quarterback():
+    class PassContext(_Context):
+        def choose_decision(self, state, rng):
+            return "pass", "team_situation_recent", 40
+
+    context = PassContext()
+    row = pd.Series({
+        "yards_gained": 0, "pass_attempt": 1, "complete_pass": 0,
+        "sack": 0, "receiver_player_id": None, "pass_touchdown": 0,
+        "rush_touchdown": 0, "touchdown": 0,
+        "interception": 1, "fumble_lost": 0,
+    })
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "QB1", "position": "QB",
+         "passer_plays_w": 10, "passing_yards_w": 100},
+        {"team": "AWAY", "player_id": "QB2", "position": "QB",
+         "passer_plays_w": 10, "passing_yards_w": 100},
+    ])
+    context_turnover = _TurnoverIndex()
+    resolver = EmpiricalScrimmageResolver(
+        context, _OutcomeIndex(row), profiles,
+        turnover_index=context_turnover,
+    )
+    result = resolver(_state(), "scrimmage", np.random.default_rng(22), context)
+    assert result.event_type == "interception"
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["QB1", "pass_attempts"] == 1
+    assert stat.loc["QB1", "interceptions"] == 1
+    assert stat.loc["QB1", "completions"] == 0
+
+
+def test_empirical_resolver_blocks_turnover_without_transition_index():
+    class PassContext(_Context):
+        def choose_decision(self, state, rng):
+            return "pass", "team_situation_recent", 40
+
+    context = PassContext()
+    row = pd.Series({
+        "yards_gained": 0, "pass_attempt": 1, "complete_pass": 0,
+        "sack": 0, "interception": 1, "fumble_lost": 0,
+    })
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "QB1", "position": "QB",
+         "passer_plays_w": 10, "passing_yards_w": 100},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        context, _OutcomeIndex(row), profiles,
+    )
+    with pytest.raises(EmpiricalResolverError, match="transition index"):
+        resolver(_state(), "scrimmage", np.random.default_rng(23), context)
