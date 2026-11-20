@@ -33,6 +33,15 @@ class TrySampleAudit:
     outcome_n: int
 
 
+@dataclass(frozen=True)
+class KickoffSampleAudit:
+    event_index: int
+    kicking_team: str
+    next_possession: str
+    outcome_source: str
+    outcome_n: int
+
+
 class EmpiricalPhaseResolver:
     """Composite resolver for validated scrimmage and conversion phases."""
 
@@ -41,11 +50,14 @@ class EmpiricalPhaseResolver:
         context: EmpiricalGameContext,
         scrimmage_resolver: Any,
         event_sampler: Any,
+        kickoff_index: Any | None = None,
     ) -> None:
         self.context = context
         self.scrimmage_resolver = scrimmage_resolver
         self.event_sampler = event_sampler
+        self.kickoff_index = kickoff_index
         self.try_audit: list[TrySampleAudit] = []
+        self.kickoff_audit: list[KickoffSampleAudit] = []
 
     def __call__(
         self,
@@ -56,6 +68,30 @@ class EmpiricalPhaseResolver:
     ) -> EventResolution:
         if phase == "scrimmage":
             return self.scrimmage_resolver(state, phase, rng, context)
+        if phase == "kickoff":
+            if self.kickoff_index is None:
+                raise EmpiricalPhaseResolverError(
+                    "kickoff phase requires an empirical kickoff transition index"
+                )
+            # Kickoff source-team labels are ambiguous in the historical pool;
+            # force league backoff and use the paired next live play for possession.
+            sampled = self.event_sampler.sample(
+                "kickoff", "__DRIVESIM2_LEAGUE__", rng
+            )
+            row = sampled.get("row")
+            if row is None:
+                raise EmpiricalPhaseResolverError(
+                    "empirical kickoff sample did not contain an outcome row"
+                )
+            resolution = self.kickoff_index.resolve(state, row)
+            self.kickoff_audit.append(KickoffSampleAudit(
+                event_index=len(self.kickoff_audit),
+                kicking_team=state.possession,
+                next_possession=resolution.next_possession,
+                outcome_source=str(sampled.get("source", "unknown")),
+                outcome_n=int(sampled.get("n", 0)),
+            ))
+            return resolution
         if phase == "try":
             try_type, decision_source, decision_n = context.choose_try(state, rng)
             sampled = self.event_sampler.sample(try_type, state.possession, rng)
