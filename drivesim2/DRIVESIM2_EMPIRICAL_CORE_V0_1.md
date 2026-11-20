@@ -109,6 +109,10 @@ into the empirical player-statline loop:
   player-statline loop.
 - `empirical_clock.py` estimates time between successive live-play starts
   within a period. It is not yet connected to the shared game-state loop.
+- `opening_drive_index.py` samples the first live scrimmage row from prior
+  games to initialize opening possession and offense-relative field position.
+  It avoids interpreting kickoff team labels, but is not yet connected to a
+  complete game loop.
 
 The historical special-event sampler does not itself provide all of those
 resolved values. In particular, kick distance and return yards are not
@@ -152,6 +156,7 @@ validated against the frozen target-game audits.
 - `kickoff_transition_audit.py` and `test_kickoff_transition_audit.py`: frozen-pool kickoff source-field and team-label diagnostics; execution remains blocked until source semantics are validated
 - `drive_decision_index.py` and `test_drive_decision_index.py`: pregame four-action drive-decision index
 - `empirical_clock.py` and `test_empirical_clock.py`: pregame same-period play-cycle clock model
+- `opening_drive_index.py` and `test_opening_drive_index.py`: empirical first-possession and opening field-position initializer
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
