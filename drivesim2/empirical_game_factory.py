@@ -137,6 +137,64 @@ _OUTCOME_POOL_REQUIRED = {
 _OUTCOME_POOL_OPTIONAL = {"play_id"}
 
 
+def _restore_rush_attempt_from_raw(
+    scrimmage_pbp: pd.DataFrame,
+    raw_pbp: pd.DataFrame | None,
+) -> pd.DataFrame:
+    """Restore the official rush flag omitted by the v1 compact archive.
+
+    The archive schema predates the strict rush-attempt gate. Recover the flag
+    from the full raw PBP using every shared source column as a composite key.
+    Ambiguous or unmatched mappings fail closed; rusher IDs/yards are never
+    used as substitutes for the official rush_attempt flag.
+    """
+    if "rush_attempt" in scrimmage_pbp.columns:
+        return scrimmage_pbp
+    if raw_pbp is None or "rush_attempt" not in raw_pbp.columns:
+        raise ValueError(
+            "scrimmage_pbp is missing rush_attempt and raw_pbp cannot restore it; "
+            "rebuild the enriched archive with the official raw rush_attempt field"
+        )
+
+    keys = [
+        column for column in scrimmage_pbp.columns
+        if column in raw_pbp.columns and column != "rush_attempt"
+    ]
+    required_identity = {"season", "week", "game_id", "posteam", "play_type"}
+    if not required_identity.issubset(keys) or len(keys) < 10:
+        raise ValueError(
+            "cannot safely restore rush_attempt: insufficient shared source columns "
+            f"(shared={len(keys)}, identity_missing={sorted(required_identity - set(keys))})"
+        )
+
+    source = raw_pbp.loc[:, keys + ["rush_attempt"]].copy()
+    source["rush_attempt"] = pd.to_numeric(source["rush_attempt"], errors="coerce")
+    if source["rush_attempt"].isna().any() or not source["rush_attempt"].isin([0, 1]).all():
+        raise ValueError("raw_pbp rush_attempt contains missing or non-binary values")
+
+    # Identical composite source records must agree on the official flag.
+    conflicts = source.groupby(keys, dropna=False, sort=False)["rush_attempt"].nunique()
+    if conflicts.gt(1).any():
+        raise ValueError(
+            "cannot safely restore rush_attempt: duplicate raw PBP keys disagree "
+            f"({int(conflicts.gt(1).sum())} conflicting keys)"
+        )
+    lookup = source.drop_duplicates(subset=keys, keep="first")
+    restored = scrimmage_pbp.merge(
+        lookup, on=keys, how="left", validate="many_to_one", indicator=True,
+        sort=False,
+    )
+    unmatched = int(restored["_merge"].ne("both").sum())
+    if unmatched:
+        raise ValueError(
+            "cannot safely restore rush_attempt: "
+            f"{unmatched} enriched scrimmage rows did not match raw PBP"
+        )
+    restored = restored.drop(columns="_merge")
+    restored["rush_attempt"] = restored["rush_attempt"].astype("int8")
+    return restored
+
+
 def _pregame_outcome_pool(
     scrimmage_pbp: pd.DataFrame,
     target_season: int,
