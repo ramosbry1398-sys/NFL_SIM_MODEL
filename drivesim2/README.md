@@ -37,8 +37,15 @@ The new research-only game-model components are:
   pregame situation-conditioned pass/run/punt/field-goal decision frequencies
   from raw PBP. It excludes no-play rows and fails closed below the configured
   support threshold. This decision index is not yet wired into the statline
-  simulation loop; kick outcomes and their possession transitions remain
-  separate integration work.
+  simulation loop.
+- `empirical_clock.py` / `test_empirical_clock.py`: learns action-specific
+  elapsed time between successive live-play starts in the same period. It
+  excludes period-boundary intervals and fails closed below clock support.
+  This clock model is not yet integrated into a shared game loop.
+
+Kick outcomes, possession transitions, clock/period advancement, and the
+decision/clock models' integration into a single game loop remain separate
+model-building work.
 
 The empirical statline core now also validates its configuration, derives
 first downs from simulated yards gained rather than historical first-down
