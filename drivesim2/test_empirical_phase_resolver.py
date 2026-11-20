@@ -54,7 +54,7 @@ def test_phase_resolver_fails_closed_for_kickoff_and_missing_try_row():
     resolver = EmpiricalPhaseResolver(
         context, _Scrimmage(), _Events({"extra_point_result": "good"})
     )
-    with pytest.raises(EmpiricalPhaseResolverError, match="no validated empirical resolver"):
+    with pytest.raises(EmpiricalPhaseResolverError, match="kickoff transition index"):
         resolver(_state(), "kickoff", np.random.default_rng(3), context)
 
     class EmptyEvents(_Events):
