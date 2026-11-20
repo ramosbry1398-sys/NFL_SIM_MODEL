@@ -10,6 +10,30 @@ import numpy as np
 import pandas as pd
 
 
+
+_CLASSIFICATION_COLUMNS = {
+    "play_type", "no_play", "penalty_no_play", "extra_point_attempt",
+    "two_point_attempt", "field_goal_attempt", "punt_attempt",
+    "pass_attempt", "sack", "rush_attempt", "rusher_player_id",
+}
+
+
+def _project_pbp(
+    frame: pd.DataFrame,
+    required_columns: set[str],
+    extra_columns: set[str] | None = None,
+) -> pd.DataFrame:
+    """Copy only index-relevant PBP columns, avoiding full-schema duplication."""
+    wanted = (
+        set(required_columns)
+        | set(extra_columns or ())
+        | _CLASSIFICATION_COLUMNS
+        | {"season_type", "game_date"}
+    )
+    columns = [column for column in frame.columns if column in wanted]
+    return frame.loc[:, columns].copy()
+
+
 class DriveDecisionError(RuntimeError):
     """Raised when historical decision support is missing or insufficient."""
 
@@ -128,7 +152,11 @@ class EmpiricalDriveDecisionIndex:
         if missing:
             raise DriveDecisionError(f"raw_pbp missing columns: {sorted(missing)}")
 
-        frame = raw_pbp.copy()
+        frame = _project_pbp(
+            raw_pbp, required,
+            {"down", "down_bucket", "ydstogo", "distance_bucket",
+             "yardline_100", "field_bucket"},
+        )
         frame["_season"] = _numeric(frame, "season")
         frame["_week"] = _numeric(frame, "week")
         frame = frame.loc[
