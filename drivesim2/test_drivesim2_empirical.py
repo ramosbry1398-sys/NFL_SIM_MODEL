@@ -343,3 +343,50 @@ def test_targets_are_not_forced_to_equal_pass_attempts():
     audit = result["team_audit"]
     assert (audit["targets"] <= audit["pass_attempts"]).all()
     assert (audit["untargeted_pass_attempts"] > 0).any()
+
+def test_team_audit_and_player_statlines_reconcile_complete_play_accounting():
+    pbp, players, situation, weekly, positions = _fixtures()
+    result = simulate_matchup(
+        "HOME", "AWAY", 2025, 11, "2025-11-15", pbp, players,
+        situation, weekly, positions, team_situation_outcomes=_outcomes(),
+        config=SimConfig(
+            n_simulations=5, recent_weeks=8, recent_team_games=8,
+            min_situation_plays=5, min_outcome_pool=5,
+            min_player_outcomes=1000, roster_lookback_weeks=8,
+        ),
+        seed=20261120,
+    )
+
+    stats = result["statlines"]
+    audit = result["team_audit"]
+
+    for row in audit.to_dict("records"):
+        sim_id = row["simulation_id"]
+        team = row["team"]
+        team_stats = stats.loc[
+            stats["simulation_id"].eq(sim_id) & stats["team"].eq(team)
+        ]
+
+        # Every simulated scrimmage play must be accounted for as a pass or run.
+        assert row["action_counts"]["pass"] + row["action_counts"]["run"] == row["simulated_scrimmage_plays"]
+
+        # Every pass action resolves to exactly one sack or pass attempt;
+        # every run action resolves to one credited carry.
+        assert row["action_counts"]["pass"] == row["pass_attempts"] + row["sacks_taken"]
+        assert row["action_counts"]["run"] == row["credited_carries"]
+
+        # Every pass attempt is either targeted or explicitly untargeted.
+        assert row["pass_attempts"] == row["targets"] + row["untargeted_pass_attempts"]
+
+        # Team audit totals must reconcile exactly to player statlines.
+        assert row["pass_attempts"] == int(team_stats["pass_attempts"].sum())
+        assert row["targets"] == int(team_stats["targets"].sum())
+        assert row["sacks_taken"] == int(team_stats["sacks_taken"].sum())
+        assert row["credited_carries"] == int(team_stats["carries"].sum())
+        assert row["team_turnovers"] == int(
+            team_stats["interceptions"].sum() + team_stats["fumbles_lost"].sum()
+        )
+        assert row["team_touchdowns"] == int(
+            team_stats["passing_tds"].sum() + team_stats["rushing_tds"].sum()
+        )
+
