@@ -502,3 +502,24 @@ def test_generic_touchdown_flag_does_not_create_offensive_player_touchdowns():
     assert int(stats["passing_tds"].sum()) == 0
     assert int(stats["rushing_tds"].sum()) == 0
     assert int(result["team_audit"]["team_touchdowns"].sum()) == 0
+
+
+
+def test_compound_interception_and_fumble_outcome_fails_closed():
+    pbp, players, situation, weekly, positions = _fixtures()
+    pass_rows = pbp["action"].eq("pass")
+    pbp.loc[pass_rows, "interception"] = 1
+    pbp.loc[pass_rows, "fumble_lost"] = 1
+    pbp.loc[pass_rows, "complete_pass"] = 0
+    with pytest.raises(SimulationDataError, match="compound interception/fumble"):
+        simulate_matchup(
+            "HOME", "AWAY", 2025, 11, "2025-11-15",
+            pbp, players, situation, weekly, positions,
+            team_situation_outcomes=_outcomes(),
+            config=SimConfig(
+                n_simulations=1, recent_weeks=8, recent_team_games=8,
+                min_situation_plays=5, min_outcome_pool=5,
+                min_player_outcomes=1000, roster_lookback_weeks=8,
+            ),
+            seed=9,
+        )
