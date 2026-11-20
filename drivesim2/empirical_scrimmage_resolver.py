@@ -8,12 +8,18 @@ import numpy as np
 import pandas as pd
 
 try:
-    from drivesim2_empirical import (\n        _choose_role_player, _new_player_stats, _receiver_yard_factor,\n        _flag, _num,\n    )
+    from drivesim2_empirical import (
+        _choose_role_player, _new_player_stats, _receiver_yard_factor,
+        _flag, _num,
+    )
     from game_model_context import EmpiricalGameContext
     from game_state import GameState
     from scrimmage_outcome_adapter import resolve_scrimmage_outcome
 except ImportError:
-    from .drivesim2_empirical import (\n        _choose_role_player, _new_player_stats, _receiver_yard_factor,\n        _flag, _num,\n    )
+    from .drivesim2_empirical import (
+        _choose_role_player, _new_player_stats, _receiver_yard_factor,
+        _flag, _num,
+    )
     from .game_model_context import EmpiricalGameContext
     from .game_state import GameState
     from .scrimmage_outcome_adapter import resolve_scrimmage_outcome
