@@ -828,7 +828,14 @@ def _simulate_team(
                     "Completed pass outcome has no identifiable receiver; "
                     "outcome-pool eligibility filter failed"
                 )
-            turnover = _flag(row, "interception") or _flag(row, "fumble_lost")
+            interception = _flag(row, "interception")
+            fumble_lost = _flag(row, "fumble_lost")
+            if interception and fumble_lost:
+                raise SimulationDataError(
+                    "compound interception/fumble outcome is unsupported by the "
+                    "offense-only statline core"
+                )
+            turnover = interception or fumble_lost
             # Credit only explicit offensive passing TDs on completed attempts.
             # Generic touchdown flags can also describe defensive return scores.
             touchdown = (
