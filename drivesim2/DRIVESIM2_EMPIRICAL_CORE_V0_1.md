@@ -68,10 +68,11 @@ player-identity table. Player identities and historical usage come from
   requires a non-null receiver ID; completed passes without receiver identity or
   dedicated receiving yards are excluded.
 - Run outcomes require a non-null rusher ID and dedicated rushing yards.
-- If an explicit `no_play` field exists, no-play rows are excluded. A generic
-  penalty flag is not used to discard all penalty-marked plays because accepted
-  penalties can accompany valid credited statistics; the compact 57-column
-  archive does not include the full raw penalty/no-play field set.
+- No-play and penalty-no-play rows are excluded when their flags are present.
+  Extra-point and two-point conversion attempts are also excluded from
+  scrimmage pass/run outcome pools. A generic penalty flag is not used to
+  discard all penalty-marked plays because accepted penalties can accompany
+  valid credited statistics.
 - The row-level simulator now requires passer identity and explicit interception,
   fumble-lost, touchdown, passing-touchdown, and rushing-touchdown flags.
   Missing event-attribution fields fail at schema validation rather than
