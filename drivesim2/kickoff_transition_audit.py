@@ -63,6 +63,15 @@ def _next_live_scrimmage_sequence(
     raw_pbp: pd.DataFrame,
     selected_rows: pd.DataFrame,
 ) -> pd.DataFrame:
+    output_columns = [
+        "_audit_pool_row_id", "next_live_play_status", "next_live_play_id",
+        "next_posteam", "next_yardline_100", "next_qtr",
+        "next_game_seconds_remaining", "next_posteam_matches_posteam",
+        "next_posteam_matches_defteam", "next_posteam_matches_return_team",
+        "next_possession_relation",
+    ]
+    if selected_rows.empty:
+        return pd.DataFrame(columns=output_columns)
     frame = raw_pbp.copy()
     frame["_sequence_play_id"] = pd.to_numeric(frame["play_id"], errors="coerce")
     frame["_sequence_action"] = _classify(frame)
