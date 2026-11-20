@@ -123,6 +123,37 @@ class EmpiricalGameBundle:
         )
 
 
+
+_OUTCOME_POOL_REQUIRED = {
+    "season", "week", "game_id", "play_id", "posteam", "defteam",
+    "action", "down_bucket", "distance_bucket", "field_bucket",
+    "passer_player_id", "rusher_player_id", "pass_attempt", "sack",
+    "complete_pass", "receiver_player_id", "rushing_yards",
+    "receiving_yards", "yards_gained", "pass_touchdown", "rush_touchdown",
+    "touchdown", "interception", "fumble_lost", "safety", "play_type",
+}
+
+
+def _pregame_outcome_pool(
+    scrimmage_pbp: pd.DataFrame,
+    target_season: int,
+    target_week: int,
+) -> pd.DataFrame:
+    missing = _OUTCOME_POOL_REQUIRED - set(scrimmage_pbp.columns)
+    if missing:
+        raise ValueError(
+            "scrimmage_pbp must be the enriched pass/run outcome pool; "
+            f"missing columns: {sorted(missing)}"
+        )
+    pregame = _regular_season(
+        _pregame(scrimmage_pbp, target_season, target_week)
+    )
+    pool = _eligible_scrimmage_rows(pregame)
+    if pool.empty:
+        raise ValueError("no pregame eligible scrimmage outcome rows remain")
+    return pool
+
+
 def build_empirical_game_bundle(
     raw_pbp: pd.DataFrame,
     scrimmage_pbp: pd.DataFrame,
@@ -138,10 +169,11 @@ def build_empirical_game_bundle(
 ) -> EmpiricalGameBundle:
     """Build the connected empirical path from pregame source data.
 
-    The builder does not fill missing data or relax support thresholds. The
-    resulting resolver supports scrimmage, conversions, and paired ordinary
-    turnovers. Punt/field-goal and kickoff/free-kick phases remain explicitly
-    unsupported until their source transitions are validated.
+    raw_pbp supplies the complete event sequence; scrimmage_pbp must be the
+    enriched pass/run outcome pool with action and situation buckets. The
+    builder does not infer those fields from raw play_type or relax support
+    thresholds. Return touchdowns, safeties/free kicks, and overtime remain
+    explicitly unsupported.
     """
     sim_cfg = sim_config or SimConfig()
     game_cfg = game_config or GameModelConfig(
@@ -163,11 +195,9 @@ def build_empirical_game_bundle(
     context = EmpiricalGameContext(
         raw_pbp, target_season, target_week, game_cfg
     )
-    pbp_pre = _eligible_scrimmage_rows(
-        _regular_season(_pregame(scrimmage_pbp, target_season, target_week))
+    pbp_pre = _pregame_outcome_pool(
+        scrimmage_pbp, target_season, target_week
     )
-    if pbp_pre.empty:
-        raise ValueError("no pregame eligible scrimmage outcome rows remain")
     outcome_index = _EmpiricalOutcomeIndex(pbp_pre, sim_cfg)
     turnover_index = EmpiricalTurnoverTransitionIndex(
         raw_pbp, target_season, target_week, game_date=game_date
@@ -242,11 +272,9 @@ def build_empirical_game_bundle_from_tables(
     if not str(home_team).strip() or not str(away_team).strip() or str(home_team) == str(away_team):
         raise ValueError("home_team and away_team must be distinct non-empty teams")
     sim_cfg = sim_config or SimConfig()
-    pbp_pre = _eligible_scrimmage_rows(
-        _regular_season(_pregame(scrimmage_pbp, target_season, target_week))
+    pbp_pre = _pregame_outcome_pool(
+        scrimmage_pbp, target_season, target_week
     )
-    if pbp_pre.empty:
-        raise ValueError("no pregame eligible scrimmage PBP rows remain")
     profiles = _make_profiles(
         player_games,
         pbp_pre,
