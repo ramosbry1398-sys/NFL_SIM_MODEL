@@ -24,6 +24,8 @@ rules are validated.
 ```python
 import base64
 import json
+import sys
+import types
 import pandas as pd
 import requests
 from google.colab import userdata
@@ -51,15 +53,13 @@ def github_text(path):
 
 # Load exact research-branch modules without changing the notebook or Drive.
 sampler_source = github_text("drivesim2/special_event_sampler.py")
-sampler_ns = {"__name__": "special_event_sampler"}
-exec(compile(sampler_source, "special_event_sampler.py", "exec"), sampler_ns)
+sampler_module = types.ModuleType("special_event_sampler")
+exec(compile(sampler_source, "special_event_sampler.py", "exec"),
+     sampler_module.__dict__)
+sys.modules["special_event_sampler"] = sampler_module
 
 audit_source = github_text("drivesim2/kickoff_transition_audit.py")
-audit_ns = {
-    "__name__": "kickoff_transition_audit",
-    "EmpiricalEventSampler": sampler_ns["EmpiricalEventSampler"],
-    "EventSamplerError": sampler_ns["EventSamplerError"],
-}
+audit_ns = {"__name__": "kickoff_transition_audit"}
 exec(compile(audit_source, "kickoff_transition_audit.py", "exec"), audit_ns)
 
 manifest = json.loads(github_text("drivesim2/target_games_50_manifest_v1.json"))
