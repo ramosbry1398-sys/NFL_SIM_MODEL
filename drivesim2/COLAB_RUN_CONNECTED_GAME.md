@@ -204,7 +204,8 @@ trace.to_csv(output_dir / "game_trace.csv", index=False)
 )
 
 if not statlines.empty:
-    statlines.to_csv(output_dir / "statline_summary.csv", index=False)
+    summary = summarize_statlines(statlines)
+    summary.to_csv(output_dir / "statline_summary.csv", index=False)
     team_reconciliation = statlines.groupby("team", as_index=False).agg(
         qb_passing_yards=("passing_yards", "sum"),
         receiver_receiving_yards=("receiving_yards", "sum"),
