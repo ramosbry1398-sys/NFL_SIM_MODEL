@@ -42,6 +42,23 @@ def test_clock_model_learns_action_specific_elapsed_time_with_strict_cutoff():
     assert n >= 4
 
 
+def test_clock_model_uses_regular_season_history_only():
+    frame = _pbp()
+    frame["season_type"] = "REG"
+    postseason = frame.iloc[:2].copy()
+    postseason["game_id"] = "POSTSEASON"
+    postseason["season_type"] = "POST"
+    postseason["play_id"] = [1, 2]
+    postseason["game_seconds_remaining"] = [900, 850]
+    clock = EmpiricalPlayClock(
+        pd.concat([frame, postseason], ignore_index=True),
+        target_season=2025, target_week=5,
+        recent_weeks=4, min_sample=4,
+    )
+    assert "POSTSEASON" not in set(clock.frame["game_id"])
+    assert set(clock.frame["season_type"]) == {"REG"}
+
+
 def test_clock_model_excludes_period_boundary_intervals():
     frame = _pbp().iloc[:2].copy()
     frame.loc[frame.index[0], "qtr"] = 1
