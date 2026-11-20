@@ -12,7 +12,10 @@ def _raw():
     for week, date in ((7, "2025-10-12"), (8, "2025-10-19")):
         for team, opp in (("CHI", "GB"), ("GB", "CHI")):
             for i in range(3):
+                game_id = f"PBPGAME_{week}_{team}_{i}"
                 rows.append({
+                    "game_id": game_id,
+                    "play_id": 1,
                     "season": 2025,
                     "season_type": "REG",
                     "week": week,
@@ -36,6 +39,22 @@ def _raw():
                     "kickoff_fair_catch": 0,
                     "return_touchdown": 0,
                     "game_seconds_remaining": 1800,
+                    "qtr": 2,
+                })
+                rows.append({
+                    "game_id": game_id,
+                    "play_id": 2,
+                    "season": 2025,
+                    "season_type": "REG",
+                    "week": week,
+                    "game_date": date,
+                    "play_type": "run",
+                    "posteam": team,
+                    "defteam": opp,
+                    "yardline_100": 75 if i == 0 else 65,
+                    "rush_attempt": 1,
+                    "rusher_player_id": f"rb-{i}",
+                    "game_seconds_remaining": 1780,
                     "qtr": 2,
                 })
     return pd.DataFrame(rows)
@@ -126,3 +145,17 @@ def test_kickoff_audit_excludes_postseason_event_pools_when_season_type_exists()
         augmented["selected_pool_rows_with_duplicates_across_target_checks"]
         == baseline["selected_pool_rows_with_duplicates_across_target_checks"]
     )
+
+
+
+def test_kickoff_audit_compares_next_live_offense_and_field_position():
+    report = audit_kickoff_transition_pools(
+        _raw(), _targets(), recent_weeks=2, min_sample=3
+    )
+    sequence = report["row_relationship_checks"]["next_live_scrimmage"]
+    assert sequence["next_posteam_matches_posteam"] > 0
+    assert sequence["next_posteam_matches_return_team"] > 0
+    assert sequence["next_posteam_matches_defteam"] == 0
+    assert sequence["next_yardline_100_numeric"]["min"] == 65
+    assert sequence["next_yardline_100_numeric"]["max"] == 75
+    assert report["semantic_approval"] is False
