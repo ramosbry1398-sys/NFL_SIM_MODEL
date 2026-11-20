@@ -45,8 +45,10 @@ class GameState:
             raise GameStateError("down must be between 1 and 4")
         if not 1 <= self.distance <= 100:
             raise GameStateError("distance must be between 1 and 100")
-        if not 0 <= self.yardline_100 <= 100:
-            raise GameStateError("yardline_100 must be between 0 and 100")
+        if not 1 <= self.yardline_100 <= 100:
+            raise GameStateError("yardline_100 must be between 1 and 100")
+        if self.distance > self.yardline_100:
+            raise GameStateError("distance cannot exceed yards remaining to the opponent goal line")
         if self.drive_id < 1 or self.plays_in_drive < 0:
             raise GameStateError("drive_id must be positive and plays_in_drive non-negative")
 
@@ -63,7 +65,7 @@ def advance_clock(state: GameState, elapsed_seconds: int) -> GameState:
     """Consume explicitly supplied elapsed time; period-boundary rules are separate."""
     if state.game_over:
         raise GameStateError("cannot advance the clock after game_over")
-    if not isinstance(elapsed_seconds, int) or elapsed_seconds < 0:
+    if type(elapsed_seconds) is not int or elapsed_seconds < 0:
         raise GameStateError("elapsed_seconds must be a non-negative integer")
     if elapsed_seconds > state.seconds_remaining:
         raise GameStateError("clock transition cannot cross a period boundary")
@@ -72,12 +74,12 @@ def advance_clock(state: GameState, elapsed_seconds: int) -> GameState:
 
 def advance_ball(state: GameState, yards_gained: int) -> GameState:
     """Move the ball without resolving downs, scoring, penalties, or possession."""
-    if not isinstance(yards_gained, int):
+    if type(yards_gained) is not int:
         raise GameStateError("yards_gained must be an integer")
     new_spot = state.yardline_100 - yards_gained
-    if not 0 <= new_spot <= 100:
+    if not 1 <= new_spot <= 100:
         raise GameStateError(
-            "ball movement crossed a goal line; resolve the scoring/safety event explicitly"
+            "ball movement reached or crossed a goal line; resolve the scoring/safety event explicitly"
         )
     return replace(state, yardline_100=new_spot)
 
@@ -90,8 +92,8 @@ def start_new_drive(
     """Start a drive with an explicit offense and its own-perspective spot."""
     if new_possession not in (state.home_team, state.away_team):
         raise GameStateError("new_possession must be one of the two game teams")
-    if not 0 <= yardline_100 <= 100:
-        raise GameStateError("yardline_100 must be between 0 and 100")
+    if not 1 <= yardline_100 <= 100:
+        raise GameStateError("new-drive yardline_100 must be between 1 and 100")
     return replace(
         state,
         possession=new_possession,
@@ -144,8 +146,8 @@ def award_points(state: GameState, scoring_team: str, points: int) -> GameState:
         raise GameStateError("cannot score after game_over")
     if scoring_team not in (state.home_team, state.away_team):
         raise GameStateError("scoring_team must be one of the two game teams")
-    if points not in (1, 2, 3, 6, 7, 8):
-        raise GameStateError("points must be a supported football scoring value")
+    if points not in (1, 2, 3, 6):
+        raise GameStateError("points must represent one scoring event: 1, 2, 3, or 6")
     if scoring_team == state.home_team:
         return replace(state, home_score=state.home_score + points)
     return replace(state, away_score=state.away_score + points)
