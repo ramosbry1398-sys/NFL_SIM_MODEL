@@ -95,7 +95,9 @@ def test_missed_field_goal_uses_observed_next_possession_and_spot():
 
 def test_blocked_punt_recovered_by_kicking_team_uses_observed_down_distance():
     index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
-    result = index.resolve(_state(), _raw().iloc[5], "punt", 4)
+    punt_block = _raw()
+    punt_block = punt_block.loc[punt_block["game_id"].eq("PUNT_BLOCK")].iloc[0]
+    result = index.resolve(_state(), punt_block, "punt", 4)
     assert result.next_possession == "HOME"
     assert result.next_yardline_100 == 40
     assert result.next_down == 4
