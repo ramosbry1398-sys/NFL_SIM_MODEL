@@ -250,3 +250,46 @@ def test_empirical_resolver_credits_lost_sack_fumble_to_quarterback():
     stat = resolver.statlines.set_index("player_id")
     assert stat.loc["QB1", "sacks_taken"] == 1
     assert stat.loc["QB1", "fumbles_lost"] == 1
+
+
+
+class _SpecialSampler:
+    def sample(self, event, team, rng):
+        return {
+            "event": event, "team": team, "source": "team_recent", "n": 31,
+            "row": {"game_id": "P1", "play_id": 10, "kick_distance": 45},
+        }
+
+
+class _SpecialIndex:
+    def resolve(self, state, row, event, elapsed):
+        from event_transitions import EventResolution
+        return EventResolution(
+            event_type=event, event_team=state.possession,
+            next_possession="AWAY", next_yardline_100=65,
+            elapsed_seconds=elapsed, next_phase="scrimmage",
+        )
+
+
+def test_empirical_resolver_integrates_punt_decision_sampler_clock_and_transition():
+    class PuntContext(_Context):
+        def choose_decision(self, state, rng):
+            return "punt", "team_situation_recent", 33
+
+    context = PuntContext()
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        context, _OutcomeIndex(pd.Series()), profiles,
+        special_event_sampler=_SpecialSampler(),
+        special_transition_index=_SpecialIndex(),
+    )
+    result = resolver(_state(), "scrimmage", np.random.default_rng(25), context)
+    assert result.event_type == "punt"
+    assert result.next_possession == "AWAY"
+    assert result.elapsed_seconds == 7
+    assert resolver.special_audit[0].decision_n == 33
+    assert resolver.special_audit[0].outcome_source == "team_recent"
+    assert resolver.special_audit[0].outcome_n == 31
+    assert resolver.sampled_rows[0]["action"] == "punt"
