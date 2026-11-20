@@ -129,10 +129,17 @@ class EmpiricalSpecialTransitionIndex:
                     self.transitions[key] = {"status": "return_touchdown"}
                     self.audit["return_touchdowns_blocked"] += 1
                     continue
-                if event_type == "field_goal" and _fg_made(event["field_goal_result"]):
-                    self.transitions[key] = {"status": "made_field_goal"}
-                    self.audit["made_field_goals"] += 1
-                    continue
+                if event_type == "field_goal":
+                    try:
+                        made = _fg_made(event["field_goal_result"])
+                    except SpecialTransitionError:
+                        self.transitions[key] = {"status": "unsupported_field_goal_result"}
+                        self.audit["unsupported_continuations"] += 1
+                        continue
+                    if made:
+                        self.transitions[key] = {"status": "made_field_goal"}
+                        self.audit["made_field_goals"] += 1
+                        continue
                 group = self.live_by_game.get(event["game_id"])
                 if group is None:
                     self.transitions[key] = {"status": "missing_next_live_play"}
