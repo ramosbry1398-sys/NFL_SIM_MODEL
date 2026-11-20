@@ -447,3 +447,19 @@ def test_outcome_sampler_fails_closed_below_minimum_support():
 def test_invalid_simulation_config_fails_fast(kwargs):
     with pytest.raises(ValueError):
         SimConfig(**kwargs)
+
+
+
+@pytest.mark.parametrize("missing_column", [
+    "passer_player_id", "interception", "fumble_lost",
+    "touchdown", "pass_touchdown", "rush_touchdown",
+])
+def test_required_stat_outcome_fields_fail_fast(missing_column):
+    pbp, players, situation, weekly, positions = _fixtures()
+    pbp = pbp.drop(columns=[missing_column])
+    with pytest.raises(SimulationDataError, match="scrimmage_pbp missing required columns"):
+        simulate_matchup(
+            "HOME", "AWAY", 2025, 11, "2025-11-15",
+            pbp, players, situation, weekly, positions,
+            config=SimConfig(n_simulations=1),
+        )
