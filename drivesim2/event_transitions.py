@@ -23,7 +23,7 @@ except ImportError:  # Support package imports from the repository root.
     )
 
 EventType = Literal[
-    "field_goal", "punt", "kickoff", "extra_point", "two_point",
+    "field_goal", "punt", "kickoff", "free_kick", "extra_point", "two_point",
     "interception", "fumble_lost", "turnover_on_downs", "touchdown",
     "safety", "penalty",
 ]
@@ -43,6 +43,7 @@ _ALLOWED_POINTS = {
     "field_goal": {0, 3},
     "punt": {0, 6},
     "kickoff": {0, 6},
+    "free_kick": {0, 6},
     "extra_point": {0, 1},
     "two_point": {0, 2},
     "interception": {0, 6},
@@ -149,8 +150,10 @@ def apply_event_resolution(
         expected_scorer = opponent_of(state, state.possession)
         if resolution.points_awarded != 2 or resolution.scoring_team != expected_scorer:
             raise EventTransitionError("safety must award 2 points to the opponent of current possession")
-        if resolution.next_possession != expected_scorer or resolution.next_phase != "free_kick":
-            raise EventTransitionError("safety must award the free kick to the scoring team")
+        if resolution.next_possession != state.possession or resolution.next_phase != "free_kick":
+            raise EventTransitionError(
+                "after a safety, the conceding team must remain the pending free-kick team"
+            )
     elif resolution.event_type == "turnover_on_downs":
         if resolution.next_possession != opponent_of(state, state.possession):
             raise EventTransitionError("turnover on downs must transfer possession to the opponent")
@@ -160,7 +163,7 @@ def apply_event_resolution(
     if resolution.next_phase == "free_kick" and resolution.event_type != "safety":
         raise EventTransitionError("free_kick phase is only valid after a safety")
     if resolution.next_phase == "try" and resolution.event_type not in {
-        "touchdown", "interception", "fumble_lost", "punt", "kickoff"
+        "touchdown", "interception", "fumble_lost", "punt", "kickoff", "free_kick"
     }:
         raise EventTransitionError("try phase requires a touchdown or return-touchdown event")
 
