@@ -86,28 +86,32 @@ class EmpiricalTurnoverTransitionIndex:
 
         int_flag = pd.to_numeric(frame["interception"], errors="coerce").fillna(0).eq(1)
         fum_flag = pd.to_numeric(frame["fumble_lost"], errors="coerce").fillna(0).eq(1)
-        if (int_flag & fum_flag).any():
-            raise TurnoverTransitionError(
-                "historical turnover row cannot be both interception and fumble_lost"
-            )
+        compound_flag = int_flag & fum_flag
         turnovers = frame.loc[int_flag | fum_flag].copy()
+        turnovers["_compound_turnover"] = compound_flag.loc[turnovers.index].to_numpy()
         turnovers["_turnover_type"] = np.where(int_flag.loc[turnovers.index], "interception", "fumble_lost")
         self.transitions: dict[tuple[str, str, str], dict[str, Any]] = {}
         self.audit = {
             "pregame_rows": int(len(frame)),
             "live_scrimmage_rows": int(len(live)),
             "turnover_rows": int(len(turnovers)),
+            "compound_turnover_rows": int(compound_flag.sum()),
             "paired": 0,
             "return_touchdowns_blocked": 0,
             "missing_next_live_play": 0,
             "unexpected_next_possession": 0,
         }
         for event in turnovers.to_dict("records"):
-            key = (
-                str(event["game_id"]),
-                str(float(event["_play_id_num"])),
-                str(event["_turnover_type"]),
-            )
+            base_key = (str(event["game_id"]), str(float(event["_play_id_num"])))
+            if bool(event["_compound_turnover"]):
+                # Preserve compound rows as explicitly unsupported. They must
+                # not be silently reclassified as either an INT or lost fumble.
+                for kind in ("interception", "fumble_lost"):
+                    self.transitions[(*base_key, kind)] = {
+                        "status": "compound_turnover_unsupported"
+                    }
+                continue
+            key = (*base_key, str(event["_turnover_type"]))
             if int(pd.to_numeric(pd.Series([event["return_touchdown"]]), errors="coerce").fillna(0).iloc[0]) == 1:
                 self.transitions[key] = {"status": "return_touchdown"}
                 self.audit["return_touchdowns_blocked"] += 1
