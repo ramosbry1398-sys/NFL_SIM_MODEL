@@ -125,13 +125,16 @@ class EmpiricalGameBundle:
 
 
 _OUTCOME_POOL_REQUIRED = {
-    "season", "week", "game_id", "game_date", "play_id", "posteam", "defteam",
+    "season", "week", "game_id", "game_date", "posteam", "defteam",
     "action", "down_bucket", "distance_bucket", "field_bucket",
     "passer_player_id", "rusher_player_id", "pass_attempt", "sack",
     "complete_pass", "receiver_player_id", "rushing_yards",
     "receiving_yards", "yards_gained", "pass_touchdown", "rush_touchdown",
     "touchdown", "interception", "fumble_lost", "play_type",
 }
+
+# Provenance identifier only; the outcome sampler does not require it.
+_OUTCOME_POOL_OPTIONAL = {"play_id"}
 
 
 def _pregame_outcome_pool(
@@ -151,7 +154,10 @@ def _pregame_outcome_pool(
     pool = _eligible_scrimmage_rows(pregame)
     if pool.empty:
         raise ValueError("no pregame eligible scrimmage outcome rows remain")
-    keep = [column for column in pool.columns if column in _OUTCOME_POOL_REQUIRED]
+    keep = [
+        column for column in pool.columns
+        if column in (_OUTCOME_POOL_REQUIRED | _OUTCOME_POOL_OPTIONAL)
+    ]
     return pool.loc[:, keep].copy()
 
 
