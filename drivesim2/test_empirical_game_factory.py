@@ -57,6 +57,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     monkeypatch.setattr(factory, "EmpiricalTurnoverTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalKickoffTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalSpecialTransitionIndex", _FakeIndex)
+    monkeypatch.setattr(factory, "EmpiricalSpecialTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalEventSampler", _FakeEventSampler)
     monkeypatch.setattr(factory, "EmpiricalScrimmageResolver", _FakeScrimmageResolver)
     monkeypatch.setattr(factory, "EmpiricalPhaseResolver", _FakePhaseResolver)
