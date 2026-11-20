@@ -428,3 +428,22 @@ def test_outcome_sampler_fails_closed_below_minimum_support():
             "NO_TEAM_HISTORY", "NO_DEFENSE_HISTORY", "pass",
             1, 10, 50, "NO_PLAYER_HISTORY", np.random.default_rng(4),
         )
+
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"n_simulations": 0},
+    {"recent_weeks": -1},
+    {"min_outcome_pool": 0},
+    {"max_plays_per_team": 0},
+    {"min_plays_per_team": 90, "max_plays_per_team": 35},
+    {"recency_decay": 0},
+    {"recency_decay": 1.1},
+    {"recency_decay": float("nan")},
+    {"receiver_efficiency_shrinkage": -1},
+    {"receiver_efficiency_shrinkage": float("inf")},
+    {"n_simulations": True},
+])
+def test_invalid_simulation_config_fails_fast(kwargs):
+    with pytest.raises(ValueError):
+        SimConfig(**kwargs)
