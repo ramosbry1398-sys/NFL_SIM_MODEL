@@ -1,4 +1,4 @@
-name: DriveSim 2 engine gate
+name: DriveSim 2 connected-core gate
 
 on:
   push:
@@ -11,7 +11,7 @@ on:
       - ".github/workflows/drivesim2.yml"
 
 jobs:
-  engine-gate:
+  connected-core-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,5 +20,5 @@ jobs:
           python-version: "3.13"
       - name: Install dependencies
         run: python -m pip install -r drivesim2/requirements.txt
-      - name: Compile and runtime gate
+      - name: Connected-core import and runtime gate
         run: python drivesim2/test_engine_gate.py
