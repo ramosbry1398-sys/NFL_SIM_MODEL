@@ -153,8 +153,10 @@ into the empirical player-statline loop:
 - `empirical_game_factory.py` assembles the cutoff-consistent game context,
   pass/run outcome index, turnover/kickoff/special continuation indexes,
   special-event sampler, scrimmage/phase resolvers, and shared game loop into
-  one reusable matchup bundle. Successful runs return player statlines, game
-  trace, sampled rows, and source/support audits.
+  one reusable matchup bundle. It supports repeatable seeded `run` and
+  `run_many` calls while reusing indexes and resetting per-game outputs.
+  Successful runs return player statlines, game trace, sampled rows, and
+  source/support audits.
 
 The historical special-event sampler does not itself provide all resolved
 values. The new transition indexes pair sampled event rows with the next live
