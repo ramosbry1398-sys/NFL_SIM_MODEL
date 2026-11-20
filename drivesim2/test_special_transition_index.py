@@ -131,3 +131,13 @@ def test_blocked_field_goal_recovered_by_kicking_team_uses_observed_down_distanc
     assert result.next_yardline_100 == 20
     assert result.next_down == 4
     assert result.next_distance == 10
+
+
+
+def test_unknown_field_goal_result_isolated_to_that_sample():
+    raw = _raw()
+    raw.loc[raw["game_id"].eq("FG_MADE"), "field_goal_result"] = "unrecognized"
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    row = raw.loc[raw["game_id"].eq("FG_MADE")].iloc[0]
+    with pytest.raises(SpecialTransitionError, match="unsupported_field_goal_result"):
+        index.resolve(_state(), row, "field_goal", 4)
