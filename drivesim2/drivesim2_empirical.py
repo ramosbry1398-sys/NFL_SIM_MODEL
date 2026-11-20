@@ -516,7 +516,6 @@ def _new_player_stats(profile: pd.Series, sim_id: int) -> dict[str, Any]:
 def _update_down_state(
     state: dict[str, int],
     yards: int,
-    first_down: bool,
     turnover: bool,
     touchdown: bool,
 ) -> None:
@@ -524,7 +523,7 @@ def _update_down_state(
         state.update(down=1, distance=10, yardline_100=75)
         return
     state["yardline_100"] = int(np.clip(state["yardline_100"] - yards, 1, 99))
-    if first_down or yards >= state["distance"]:
+    if yards >= state["distance"]:
         state.update(down=1, distance=10)
     else:
         state["down"] += 1
@@ -837,7 +836,6 @@ def _simulate_team(
                     qb_stats["interceptions"] += 1
             if _flag(row, "fumble_lost"):
                 (rec_stats if completed and rec_stats is not None else qb_stats)["fumbles_lost"] += 1
-            first_down = completed and yards >= state["distance"]
             if touchdown:
                 audit["team_touchdowns"] += 1
             if turnover:
@@ -861,11 +859,10 @@ def _simulate_team(
             if turnover:
                 r_stats["fumbles_lost"] += 1
                 audit["team_turnovers"] += 1
-            first_down = yards >= state["distance"]
 
         audit["outcome_sources"][source] = audit["outcome_sources"].get(source, 0) + 1
         audit["outcome_pool_min_n"] = pool_n if audit["outcome_pool_min_n"] is None else min(audit["outcome_pool_min_n"], pool_n)
-        _update_down_state(state, yards, first_down, turnover, touchdown)
+        _update_down_state(state, yards, turnover, touchdown)
 
     return list(stats.values()), audit
 
