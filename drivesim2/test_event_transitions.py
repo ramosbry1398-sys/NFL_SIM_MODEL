@@ -226,14 +226,14 @@ def test_offensive_touchdown_awards_points_and_moves_to_try_phase():
 def test_safety_awards_opponent_and_moves_to_free_kick_phase():
     result = apply_event_resolution(_state(yardline_100=98), _resolution(
         event_type="safety",
-        next_possession="AWAY",
-        next_yardline_100=75,
+        next_possession="HOME",
+        next_yardline_100=25,
         next_phase="free_kick",
         points_awarded=2,
         scoring_team="AWAY",
     ))
     assert result.state.away_score == 2
-    assert result.state.possession == "AWAY"
+    assert result.state.possession == "HOME"
     assert result.next_phase == "free_kick"
 
 
@@ -271,3 +271,29 @@ def test_safety_rejects_wrong_scoring_team_or_phase():
             next_yardline_100=75, next_phase="free_kick",
             points_awarded=2, scoring_team="HOME",
         ))
+
+
+
+def test_free_kick_after_safety_transfers_to_scoring_team():
+    result = apply_event_resolution(_state(), _resolution(
+        event_type="free_kick",
+        next_possession="AWAY",
+        next_yardline_100=75,
+        next_phase="scrimmage",
+    ))
+    assert result.state.possession == "AWAY"
+    assert result.state.down == 1
+
+
+def test_free_kick_return_touchdown_moves_to_try_phase():
+    result = apply_event_resolution(_state(), _resolution(
+        event_type="free_kick",
+        next_possession="AWAY",
+        next_yardline_100=98,
+        next_phase="try",
+        points_awarded=6,
+        scoring_team="AWAY",
+    ))
+    assert result.state.away_score == 6
+    assert result.state.possession == "AWAY"
+    assert result.next_phase == "try"
