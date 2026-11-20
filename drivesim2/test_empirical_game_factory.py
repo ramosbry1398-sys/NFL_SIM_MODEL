@@ -16,6 +16,28 @@ class _FakeIndex:
     def __init__(self, *args, **kwargs):
         self.args = args
         self.kwargs = kwargs
+        self.audit = {}
+
+
+class _FakeEventSampler(_FakeIndex):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.audit = []
+
+
+class _FakeScrimmageResolver(_FakeIndex):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.statlines = pd.DataFrame()
+        self.audit = []
+        self.sampled_rows = []
+
+
+class _FakePhaseResolver(_FakeIndex):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.try_audit = []
+        self.kickoff_audit = []
 
 
 class _FakeLoop:
@@ -33,9 +55,9 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     monkeypatch.setattr(factory, "_EmpiricalOutcomeIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalTurnoverTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalKickoffTransitionIndex", _FakeIndex)
-    monkeypatch.setattr(factory, "EmpiricalEventSampler", _FakeIndex)
-    monkeypatch.setattr(factory, "EmpiricalScrimmageResolver", _FakeIndex)
-    monkeypatch.setattr(factory, "EmpiricalPhaseResolver", _FakeIndex)
+    monkeypatch.setattr(factory, "EmpiricalEventSampler", _FakeEventSampler)
+    monkeypatch.setattr(factory, "EmpiricalScrimmageResolver", _FakeScrimmageResolver)
+    monkeypatch.setattr(factory, "EmpiricalPhaseResolver", _FakePhaseResolver)
     monkeypatch.setattr(factory, "EmpiricalGameLoop", _FakeLoop)
 
     raw = pd.DataFrame({"placeholder": [1]})
@@ -54,13 +76,18 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     assert isinstance(bundle.outcome_index, _FakeIndex)
     assert isinstance(bundle.turnover_index, _FakeIndex)
     assert isinstance(bundle.kickoff_index, _FakeIndex)
-    assert isinstance(bundle.event_sampler, _FakeIndex)
-    assert isinstance(bundle.scrimmage_resolver, _FakeIndex)
-    assert isinstance(bundle.resolver, _FakeIndex)
+    assert isinstance(bundle.event_sampler, _FakeEventSampler)
+    assert isinstance(bundle.scrimmage_resolver, _FakeScrimmageResolver)
+    assert isinstance(bundle.resolver, _FakePhaseResolver)
     assert bundle.loop.context is bundle.context
     result = bundle.run("HOME", "AWAY", 91)
-    assert result["seed"] == 91
-    assert result["resolver"] is bundle.resolver
+    assert result.simulation["seed"] == 91
+    assert result.simulation["resolver"] is bundle.resolver
+    assert result.statlines.empty
+    assert result.scrimmage_audit.empty
+    assert result.try_audit.empty
+    assert result.kickoff_audit.empty
+    assert result.event_sample_audit.empty
 
 
 def test_factory_rejects_inconsistent_model_recency_settings():
