@@ -1,0 +1,161 @@
+"""Shared, phase-aware DriveSim 2 game loop.
+
+The loop owns sequencing, phase validation, period advancement, and the event
+trace. A supplied resolver owns empirical decision/outcome sampling and must
+return a fully normalized EventResolution. This keeps uncertain PBP semantics
+out of the state machine.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+import numpy as np
+
+try:
+    from event_transitions import (
+        EventResolution, EventTransition, EventTransitionError,
+        apply_event_resolution,
+    )
+    from game_model_context import EmpiricalGameContext
+    from game_state import GameState, GameStateError, advance_period, finish_game, opponent_of
+except ImportError:
+    from .event_transitions import (
+        EventResolution, EventTransition, EventTransitionError,
+        apply_event_resolution,
+    )
+    from .game_model_context import EmpiricalGameContext
+    from .game_state import GameState, GameStateError, advance_period, finish_game, opponent_of
+
+
+class GameLoopError(RuntimeError):
+    """Raised when a game resolver violates the loop contract."""
+
+
+EventResolver = Callable[
+    [GameState, str, np.random.Generator, EmpiricalGameContext],
+    EventResolution,
+]
+
+
+@dataclass(frozen=True)
+class GameStep:
+    event_index: int
+    phase_before: str
+    event_type: str
+    phase_after: str
+    period: int
+    seconds_remaining: int
+    possession: str
+    home_score: int
+    away_score: int
+
+
+@dataclass(frozen=True)
+class GameSimulationResult:
+    final_state: GameState
+    opening_audit: dict[str, int | str]
+    trace: tuple[GameStep, ...]
+
+
+_PHASE_EVENTS = {
+    "scrimmage": {
+        "scrimmage", "touchdown", "safety", "turnover_on_downs",
+        "interception", "fumble_lost", "punt", "field_goal", "penalty",
+    },
+    "try": {"extra_point", "two_point"},
+    "kickoff": {"kickoff"},
+    "free_kick": {"free_kick"},
+}
+
+
+class EmpiricalGameLoop:
+    def __init__(
+        self,
+        context: EmpiricalGameContext,
+        max_events: int = 400,
+    ) -> None:
+        if type(max_events) is not int or max_events < 1:
+            raise ValueError("max_events must be a positive integer")
+        self.context = context
+        self.max_events = max_events
+
+    def run(
+        self,
+        home_team: str,
+        away_team: str,
+        seed: int,
+        resolver: EventResolver,
+    ) -> GameSimulationResult:
+        """Run a complete regulation game or fail explicitly on unresolved rules."""
+        if type(seed) is not int:
+            raise ValueError("seed must be an integer")
+        rng = np.random.default_rng(seed)
+        state, opening_audit = self.context.initialize_game(
+            home_team, away_team, rng
+        )
+        phase = "scrimmage"
+        trace: list[GameStep] = []
+
+        for event_index in range(self.max_events):
+            if phase == "period_end":
+                state = advance_period(state)
+                if state.game_over:
+                    return GameSimulationResult(
+                        final_state=state,
+                        opening_audit=opening_audit,
+                        trace=tuple(trace),
+                    )
+                phase = "scrimmage"
+                continue
+
+            if phase == "game_over":
+                if not state.game_over:
+                    state = finish_game(state)
+                return GameSimulationResult(
+                    final_state=state,
+                    opening_audit=opening_audit,
+                    trace=tuple(trace),
+                )
+
+            if phase not in _PHASE_EVENTS:
+                raise GameLoopError(f"unsupported game phase: {phase!r}")
+
+            resolution = resolver(state, phase, rng, self.context)
+            if not isinstance(resolution, EventResolution):
+                raise GameLoopError("resolver must return an EventResolution")
+            if resolution.event_type not in _PHASE_EVENTS[phase]:
+                raise GameLoopError(
+                    f"event {resolution.event_type!r} is not valid in phase {phase!r}"
+                )
+
+            try:
+                transition: EventTransition = apply_event_resolution(state, resolution)
+            except EventTransitionError:
+                raise
+            state = transition.state
+            phase_after = transition.next_phase
+            trace.append(GameStep(
+                event_index=event_index,
+                phase_before=phase,
+                event_type=transition.event_type,
+                phase_after=phase_after,
+                period=state.period,
+                seconds_remaining=state.seconds_remaining,
+                possession=state.possession,
+                home_score=state.home_score,
+                away_score=state.away_score,
+            ))
+            phase = phase_after
+            if state.game_over:
+                return GameSimulationResult(
+                    final_state=state,
+                    opening_audit=opening_audit,
+                    trace=tuple(trace),
+                )
+
+        raise GameLoopError(
+            f"max_events={self.max_events} reached before game_over; "
+            f"phase={phase}, period={state.period}, "
+            f"seconds_remaining={state.seconds_remaining}"
+        )
