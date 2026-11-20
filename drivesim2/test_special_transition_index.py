@@ -101,3 +101,10 @@ def test_return_touchdown_and_wrong_team_labels_fail_closed():
     index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
     with pytest.raises(SpecialTransitionError, match="do not match current game state"):
         index.resolve(_state(possession="AWAY"), _raw().iloc[0], "punt", 5)
+
+
+
+def test_made_field_goal_still_requires_current_offense_and_opponent_labels():
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    with pytest.raises(SpecialTransitionError, match="do not match current game state"):
+        index.resolve(_state(possession="AWAY"), _raw().iloc[2], "field_goal", 3)
