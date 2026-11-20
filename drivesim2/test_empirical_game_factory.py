@@ -80,6 +80,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     assert isinstance(bundle.turnover_index, _FakeIndex)
     assert isinstance(bundle.kickoff_index, _FakeIndex)
     assert isinstance(bundle.special_index, _FakeIndex)
+    assert isinstance(bundle.special_index, _FakeIndex)
     assert isinstance(bundle.event_sampler, _FakeEventSampler)
     assert isinstance(bundle.scrimmage_resolver, _FakeScrimmageResolver)
     assert isinstance(bundle.resolver, _FakePhaseResolver)
