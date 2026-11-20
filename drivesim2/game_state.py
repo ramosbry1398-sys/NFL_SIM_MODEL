@@ -85,6 +85,27 @@ def advance_clock(state: GameState, elapsed_seconds: int) -> GameState:
     return replace(state, seconds_remaining=state.seconds_remaining - elapsed_seconds)
 
 
+def consume_play_clock(
+    state: GameState,
+    elapsed_seconds: int,
+) -> tuple[GameState, bool]:
+    """Consume a sampled play-cycle duration, saturating at period expiry.
+
+    Unlike advance_clock, this models a live play whose completion can occur
+    after the displayed clock reaches zero. The caller must still apply the
+    play result before advancing the period or ending regulation.
+    """
+    if state.game_over:
+        raise GameStateError("cannot consume play clock after game_over")
+    if state.seconds_remaining == 0:
+        raise GameStateError("cannot start a play after the period clock has expired")
+    if type(elapsed_seconds) is not int or elapsed_seconds < 0:
+        raise GameStateError("elapsed_seconds must be a non-negative integer")
+    expired = elapsed_seconds >= state.seconds_remaining
+    remaining = max(0, state.seconds_remaining - elapsed_seconds)
+    return replace(state, seconds_remaining=remaining), expired
+
+
 def advance_ball(state: GameState, yards_gained: int) -> GameState:
     """Move the ball without resolving downs, scoring, penalties, or possession."""
     if type(yards_gained) is not int:
