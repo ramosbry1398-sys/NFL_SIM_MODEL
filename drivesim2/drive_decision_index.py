@@ -70,8 +70,15 @@ def _classify(frame: pd.DataFrame) -> pd.Series:
     )
     flag = lambda col: _numeric(frame, col, 0).fillna(0).eq(1)
     result = pd.Series(index=frame.index, dtype="string")
-    no_play = flag("no_play") | flag("penalty_no_play") | play_type.isin(
-        ["no_play", "penalty", "timeout", "kickoff", "extra_point"]
+    no_play = (
+        flag("no_play")
+        | flag("penalty_no_play")
+        | flag("extra_point_attempt")
+        | flag("two_point_attempt")
+        | play_type.isin([
+            "no_play", "penalty", "timeout", "kickoff", "extra_point",
+            "two_point", "conversion", "try",
+        ])
     )
     result.loc[no_play] = pd.NA
     result.loc[~no_play & (play_type.eq("field_goal") | flag("field_goal_attempt"))] = "field_goal"
