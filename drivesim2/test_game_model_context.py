@@ -31,6 +31,16 @@ def _raw_pbp():
                 "field_goal_attempt": int(action == "field_goal"),
                 "rusher_player_id": f"{team}_RB" if action == "run" else None,
             })
+        is_home_try = opening_team == home
+        rows.append({
+            "season": 2025, "season_type": "REG", "week": week,
+            "game_id": f"GAME_{week}", "play_id": 6,
+            "posteam": opening_team, "home_team": home, "away_team": away,
+            "play_type": "extra_point" if is_home_try else "pass",
+            "qtr": 1, "game_seconds_remaining": 790,
+            "extra_point_attempt": int(is_home_try),
+            "two_point_attempt": int(not is_home_try),
+        })
     return pd.DataFrame(rows)
 
 
@@ -40,7 +50,7 @@ def _context():
         config=GameModelConfig(
             recent_weeks=6, recency_decay=0.9,
             min_opening_sample=6, min_decision_sample=1,
-            min_clock_sample=1,
+            min_clock_sample=1, min_try_sample=1,
         ),
     )
 
@@ -63,6 +73,11 @@ def test_game_context_initializes_state_and_samples_decision_and_clock():
     assert clock_source == "recent_run_clock"
     assert clock_n >= 1
 
+    try_type, try_source, try_n = context.choose_try(state, rng)
+    assert try_type == ("extra_point" if state.possession == "HOME" else "two_point")
+    assert try_source == "team_period_recent"
+    assert try_n == 3
+
 
 def test_game_context_is_reproducible_with_a_shared_seed():
     a, b = _context(), _context()
@@ -76,6 +91,9 @@ def test_game_context_is_reproducible_with_a_shared_seed():
     clock_a = a.sample_elapsed("run", np.random.default_rng(9))
     clock_b = b.sample_elapsed("run", np.random.default_rng(9))
     assert clock_a == clock_b
+    try_a = a.choose_try(state_a, np.random.default_rng(10))
+    try_b = b.choose_try(state_b, np.random.default_rng(10))
+    assert try_a == try_b
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -83,6 +101,7 @@ def test_game_context_is_reproducible_with_a_shared_seed():
     {"min_opening_sample": 0},
     {"min_decision_sample": -1},
     {"min_clock_sample": True},
+    {"min_try_sample": 0},
     {"recency_decay": 0},
     {"max_elapsed_seconds": 901},
 ])
