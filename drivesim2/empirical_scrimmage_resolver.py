@@ -60,6 +60,7 @@ class EmpiricalScrimmageResolver:
         position_usage: dict[str, dict[str, dict[str, float]]] | None = None,
         simulation_id: int = 0,
         receiver_efficiency_shrinkage: float = 20.0,
+        turnover_index: Any | None = None,
     ) -> None:
         required = {"team", "player_id", "position"}
         missing = required - set(player_profiles.columns)
@@ -67,6 +68,7 @@ class EmpiricalScrimmageResolver:
             raise ValueError(f"player_profiles missing columns: {sorted(missing)}")
         self.context = context
         self.outcome_index = outcome_index
+        self.turnover_index = turnover_index
         self.player_profiles = player_profiles.copy()
         if type(simulation_id) is not int or simulation_id < 0:
             raise ValueError("simulation_id must be a non-negative integer")
@@ -94,12 +96,16 @@ class EmpiricalScrimmageResolver:
         player_id = str(primary["player_id"])
         primary_stats = self._stats[player_id]
         if action == "run":
+            if _flag(row, "interception"):
+                raise EmpiricalResolverError("run outcome cannot be an interception")
             if not _flag(row, "rush_attempt") and pd.isna(row.get("rusher_player_id")):
                 raise EmpiricalResolverError("sampled run lacks a credited rusher")
             primary_stats["carries"] += 1
             primary_stats["rushing_yards"] += int(round(_num(row.get("rushing_yards"), _num(row.get("yards_gained")))))
-            if _flag(row, "rush_touchdown"):
+            if _flag(row, "rush_touchdown") and not _flag(row, "fumble_lost"):
                 primary_stats["rushing_tds"] += 1
+            if _flag(row, "fumble_lost"):
+                primary_stats["fumbles_lost"] += 1
             return None
 
         sack = _flag(row, "sack")
@@ -110,6 +116,8 @@ class EmpiricalScrimmageResolver:
         if not attempt:
             raise EmpiricalResolverError("sampled pass is neither an attempt nor a sack")
         primary_stats["pass_attempts"] += 1
+        if _flag(row, "interception"):
+            primary_stats["interceptions"] += 1
         has_target = pd.notna(row.get("receiver_player_id"))
         receiver_id = None
         receiver = None
@@ -134,9 +142,11 @@ class EmpiricalScrimmageResolver:
             credited_yards = int(round(yards * factor))
             primary_stats["passing_yards"] += credited_yards
             receiver_stats["receiving_yards"] += credited_yards
-            if _flag(row, "pass_touchdown"):
+            if _flag(row, "pass_touchdown") and not _flag(row, "fumble_lost"):
                 primary_stats["passing_tds"] += 1
                 receiver_stats["receiving_tds"] += 1
+        if _flag(row, "fumble_lost"):
+            (receiver_stats if _flag(row, "complete_pass") and receiver_stats is not None else primary_stats)["fumbles_lost"] += 1
         return receiver_id
 
     def __call__(
@@ -179,9 +189,25 @@ class EmpiricalScrimmageResolver:
             state.yardline_100, player_id, rng,
         )
         elapsed, clock_source, clock_n = context.sample_elapsed(action, rng)
-        resolution = resolve_scrimmage_outcome(
-            state, row, action, elapsed
-        )
+        interception = _flag(row, "interception")
+        fumble_lost = _flag(row, "fumble_lost")
+        if interception and fumble_lost:
+            raise EmpiricalResolverError(
+                "compound interception/fumble outcome is unsupported"
+            )
+        if interception or fumble_lost:
+            if self.turnover_index is None:
+                raise EmpiricalResolverError(
+                    "turnover sample requires an empirical next-live-play transition index"
+                )
+            event_type = "interception" if interception else "fumble_lost"
+            resolution = self.turnover_index.resolve(
+                state, row, event_type, int(elapsed)
+            )
+        else:
+            resolution = resolve_scrimmage_outcome(
+                state, row, action, elapsed
+            )
         receiver_id = self._apply_player_outcome(
             action, team_profiles, player, row, rng
         )
