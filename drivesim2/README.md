@@ -49,14 +49,16 @@ The new research-only game-model components are:
   team-label semantics.
 
 - `game_model_context.py` / `test_game_model_context.py`: binds the
-  opening-drive, decision, and clock indexes to one matchup cutoff and one
-  seeded RNG interface. It initializes shared state and exposes decision and
-  elapsed-time samples; outcome sampling and transition resolution are the
-  next integration layer.
+  opening-drive, decision, and clock indexes to one matchup cutoff and seeded
+  RNG interface.
+- `game_loop.py` / `test_game_loop.py`: runs a phase-aware shared-state loop
+  through scrimmage, try, kickoff, free-kick, period-end, and game-over phases.
+  A resolver must still supply empirical outcomes and fully normalized
+  transitions; unresolved raw PBP events fail closed.
 
-The shared game loop is not yet complete. Kick outcomes, normalized possession
-transitions, and coupling player outcomes to the shared clock remain model-
-building work.
+The loop structure is now in place, but the empirical outcome resolver is not
+yet connected to the existing player-statline sampler. Kick and turnover
+semantics, coupled player outcomes, and overtime remain model-building work.
 
 Kick outcomes, possession transitions, clock/period advancement, and the
 decision/clock models' integration into a single game loop remain separate
