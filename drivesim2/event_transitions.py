@@ -23,7 +23,7 @@ except ImportError:  # Support package imports from the repository root.
     )
 
 EventType = Literal[
-    "field_goal", "punt", "kickoff", "free_kick", "extra_point", "two_point",
+    "scrimmage", "field_goal", "punt", "kickoff", "free_kick", "extra_point", "two_point",
     "interception", "fumble_lost", "turnover_on_downs", "touchdown",
     "safety", "penalty",
 ]
@@ -40,6 +40,7 @@ _NEXT_PHASES = {
     "scrimmage", "kickoff", "free_kick", "try", "period_end", "game_over"
 }
 _ALLOWED_POINTS = {
+    "scrimmage": {0},
     "field_goal": {0, 3},
     "punt": {0, 6},
     "kickoff": {0, 6},
@@ -139,6 +140,16 @@ def apply_event_resolution(
     if resolution.next_distance is not None and resolution.next_distance > resolution.next_yardline_100:
         raise EventTransitionError("next_distance cannot exceed yards to the opponent goal line")
 
+    if resolution.event_type == "scrimmage":
+        if resolution.next_possession != state.possession:
+            raise EventTransitionError("ordinary scrimmage play must retain possession")
+        if resolution.next_phase not in {"scrimmage", "period_end", "game_over"}:
+            raise EventTransitionError("ordinary scrimmage play has an invalid next phase")
+        if resolution.next_down is None or resolution.next_distance is None:
+            raise EventTransitionError(
+                "ordinary scrimmage play requires explicit next down and distance"
+            )
+
     # These terminal scrimmage results have fixed, explicit next phases and
     # possession relationships. Yardline and clock remain caller-resolved.
     if resolution.event_type == "touchdown":
@@ -176,6 +187,12 @@ def apply_event_resolution(
     updated = advance_clock(state, resolution.elapsed_seconds)
     if resolution.points_awarded:
         updated = award_points(updated, resolution.scoring_team, resolution.points_awarded)
+
+    if resolution.event_type in {
+        "scrimmage", "field_goal", "punt", "touchdown", "safety",
+        "interception", "fumble_lost", "turnover_on_downs",
+    }:
+        updated = replace(updated, plays_in_drive=updated.plays_in_drive + 1)
 
     changed = resolution.next_possession != state.possession
     if changed:
