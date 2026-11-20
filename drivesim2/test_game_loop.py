@@ -111,3 +111,46 @@ def test_game_loop_does_not_silently_assume_overtime():
 
     with pytest.raises(GameStateError, match="overtime policy"):
         loop.run("HOME", "AWAY", 1, resolver)
+
+
+
+def test_game_loop_defers_kickoff_until_next_period_after_last_second_touchdown():
+    loop = EmpiricalGameLoop(_context(), max_events=20)
+    touchdown_done = False
+
+    def resolver(state, phase, rng, context):
+        nonlocal touchdown_done
+        if phase == "scrimmage" and not touchdown_done:
+            touchdown_done = True
+            return EventResolution(
+                event_type="touchdown", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=state.seconds_remaining, next_phase="try",
+                points_awarded=6, scoring_team=state.possession,
+            )
+        if phase == "try":
+            return EventResolution(
+                event_type="extra_point", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=0, next_phase="kickoff",
+                points_awarded=1, scoring_team=state.possession,
+            )
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team=state.possession,
+                next_possession=opponent(state), next_yardline_100=75,
+                elapsed_seconds=0, next_phase="scrimmage",
+            )
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=state.seconds_remaining, next_phase="period_end",
+            next_down=1, next_distance=min(10, state.yardline_100),
+        )
+
+    result = loop.run("HOME", "AWAY", 33, resolver)
+    kickoff_step = next(step for step in result.trace if step.event_type == "kickoff")
+    assert kickoff_step.period == 2
+    assert kickoff_step.seconds_remaining == 900
+    assert result.final_state.game_over
+    assert sorted([result.final_state.home_score, result.final_state.away_score]) == [0, 7]
