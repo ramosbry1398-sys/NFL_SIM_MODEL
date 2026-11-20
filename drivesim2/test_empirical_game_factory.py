@@ -58,6 +58,16 @@ class _FakeLoop:
 
 
 
+@pytest.mark.parametrize("missing_column", ["rush_attempt"])
+def test_pregame_outcome_pool_requires_rush_attempt_before_filtering(missing_column):
+    source = pd.DataFrame({
+        column: [1] for column in factory._OUTCOME_POOL_REQUIRED
+    }).drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match="missing columns"):
+        factory._pregame_outcome_pool(source, 2025, 8)
+
+
 def test_pregame_outcome_pool_accepts_missing_optional_play_id(monkeypatch):
     monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
     monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
