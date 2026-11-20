@@ -208,6 +208,15 @@ class EmpiricalSpecialTransitionIndex:
             raise SpecialTransitionError(
                 f"no pregame paired continuation for sampled {event_type}"
             )
+        offense = str(row.get("posteam"))
+        defense = str(row.get("defteam"))
+        expected_opponent = (
+            state.away_team if state.possession == state.home_team else state.home_team
+        )
+        if offense != state.possession or defense != expected_opponent:
+            raise SpecialTransitionError(
+                "sampled special-event teams do not match current game state"
+            )
         status = transition["status"]
         if status == "made_field_goal":
             return EventResolution(
@@ -223,15 +232,6 @@ class EmpiricalSpecialTransitionIndex:
         if status != "paired":
             raise SpecialTransitionError(
                 f"sampled {event_type} continuation is unsupported: {status}"
-            )
-        offense = str(row.get("posteam"))
-        defense = str(row.get("defteam"))
-        expected_opponent = (
-            state.away_team if state.possession == state.home_team else state.home_team
-        )
-        if offense != state.possession or defense != expected_opponent:
-            raise SpecialTransitionError(
-                "sampled special-event teams do not match current game state"
             )
         next_possession = transition["next_possession"]
         if transition["same_team_recovery"]:
