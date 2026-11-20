@@ -24,15 +24,21 @@ except ImportError:  # Support package imports from the repository root.
 
 EventType = Literal[
     "field_goal", "punt", "kickoff", "extra_point", "two_point",
-    "interception", "fumble_lost", "penalty",
+    "interception", "fumble_lost", "turnover_on_downs", "touchdown",
+    "safety", "penalty",
 ]
-NextPhase = Literal["scrimmage", "kickoff", "try", "period_end", "game_over"]
+NextPhase = Literal[
+    "scrimmage", "kickoff", "free_kick", "try", "period_end", "game_over"
+]
 
 _EVENT_TYPES = {
     "field_goal", "punt", "kickoff", "extra_point", "two_point",
-    "interception", "fumble_lost", "penalty",
+    "interception", "fumble_lost", "turnover_on_downs", "touchdown",
+    "safety", "penalty",
 }
-_NEXT_PHASES = {"scrimmage", "kickoff", "try", "period_end", "game_over"}
+_NEXT_PHASES = {
+    "scrimmage", "kickoff", "free_kick", "try", "period_end", "game_over"
+}
 _ALLOWED_POINTS = {
     "field_goal": {0, 3},
     "punt": {0, 6},
