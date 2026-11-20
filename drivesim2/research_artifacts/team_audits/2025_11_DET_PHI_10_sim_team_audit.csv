@@ -1,0 +1,21 @@
+simulation_id,team,opponent,simulated_scrimmage_plays,play_volume_source,play_call_sources,outcome_sources,outcome_pool_min_n,action_counts,team_turnovers,team_touchdowns
+0,PHI,DET,67,team_recent_game_volume,"{'team_situation_recent': 19, 'team_week_recent': 48}","{'player_pass': 31, 'player_run': 36}",41,"{'pass': 31, 'run': 36}",1,4
+0,DET,PHI,68,team_recent_game_volume,"{'team_situation_recent': 32, 'team_week_recent': 36}","{'player_pass': 29, 'player_run': 39}",179,"{'pass': 29, 'run': 39}",1,5
+1,PHI,DET,56,team_recent_game_volume,"{'team_situation_recent': 9, 'team_week_recent': 47}","{'player_pass': 32, 'player_run': 24}",236,"{'pass': 32, 'run': 24}",0,1
+1,DET,PHI,64,team_recent_game_volume,"{'team_situation_recent': 29, 'team_week_recent': 35}","{'player_run': 27, 'player_pass': 35, 'team_recent_situation': 2}",27,"{'pass': 35, 'run': 29}",3,7
+2,PHI,DET,63,team_recent_game_volume,"{'team_situation_recent': 19, 'team_week_recent': 44}","{'player_run': 32, 'player_pass': 31}",41,"{'pass': 31, 'run': 32}",1,2
+2,DET,PHI,65,team_recent_game_volume,"{'team_situation_recent': 22, 'team_week_recent': 43}","{'player_run': 27, 'player_pass': 38}",25,"{'pass': 38, 'run': 27}",0,4
+3,PHI,DET,56,team_recent_game_volume,"{'team_situation_recent': 16, 'team_week_recent': 40}","{'player_pass': 29, 'player_run': 27}",41,"{'pass': 29, 'run': 27}",0,4
+3,DET,PHI,64,team_recent_game_volume,"{'team_situation_recent': 29, 'team_week_recent': 35}","{'player_run': 32, 'player_pass': 30, 'team_recent_situation': 1, 'team_full_situation': 1}",25,"{'pass': 30, 'run': 34}",1,8
+4,PHI,DET,59,team_recent_game_volume,"{'team_situation_recent': 13, 'team_week_recent': 46}","{'player_run': 27, 'player_pass': 32}",41,"{'pass': 32, 'run': 27}",0,3
+4,DET,PHI,65,team_recent_game_volume,"{'team_situation_recent': 17, 'team_week_recent': 48}","{'player_pass': 31, 'player_run': 34}",25,"{'pass': 31, 'run': 34}",1,2
+5,PHI,DET,59,team_recent_game_volume,"{'team_situation_recent': 10, 'team_week_recent': 49}","{'player_run': 25, 'player_pass': 34}",41,"{'pass': 34, 'run': 25}",0,1
+5,DET,PHI,62,team_recent_game_volume,"{'team_situation_recent': 17, 'team_week_recent': 45}","{'player_pass': 31, 'player_run': 31}",25,"{'pass': 31, 'run': 31}",1,4
+6,PHI,DET,59,team_recent_game_volume,"{'team_situation_recent': 15, 'team_week_recent': 44}","{'player_run': 29, 'player_pass': 30}",41,"{'pass': 30, 'run': 29}",1,7
+6,DET,PHI,67,team_recent_game_volume,"{'team_situation_recent': 22, 'team_week_recent': 45}","{'player_pass': 35, 'player_run': 31, 'team_recent_situation': 1}",41,"{'pass': 35, 'run': 32}",3,1
+7,PHI,DET,54,team_recent_game_volume,"{'team_situation_recent': 20, 'team_week_recent': 34}","{'player_pass': 26, 'player_run': 28}",41,"{'pass': 26, 'run': 28}",1,5
+7,DET,PHI,65,team_recent_game_volume,"{'team_situation_recent': 26, 'team_week_recent': 39}","{'player_pass': 29, 'player_run': 36}",179,"{'pass': 29, 'run': 36}",2,6
+8,PHI,DET,60,team_recent_game_volume,"{'team_situation_recent': 20, 'team_week_recent': 40}","{'player_pass': 35, 'player_run': 25}",41,"{'pass': 35, 'run': 25}",0,3
+8,DET,PHI,64,team_recent_game_volume,"{'team_situation_recent': 20, 'team_week_recent': 44}","{'player_pass': 35, 'player_run': 29}",179,"{'pass': 35, 'run': 29}",2,1
+9,PHI,DET,48,team_recent_game_volume,"{'team_situation_recent': 9, 'team_week_recent': 39}","{'player_pass': 28, 'player_run': 20}",41,"{'pass': 28, 'run': 20}",0,3
+9,DET,PHI,64,team_recent_game_volume,"{'team_situation_recent': 19, 'team_week_recent': 45}","{'player_pass': 26, 'player_run': 36, 'team_full_situation': 2}",25,"{'pass': 26, 'run': 38}",1,3
