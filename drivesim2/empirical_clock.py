@@ -10,9 +10,9 @@ import numpy as np
 import pandas as pd
 
 try:
-    from drive_decision_index import _classify
+    from drive_decision_index import _classify, _project_pbp
 except ImportError:
-    from .drive_decision_index import _classify
+    from .drive_decision_index import _classify, _project_pbp
 
 
 class EmpiricalClockError(RuntimeError):
@@ -49,7 +49,7 @@ class EmpiricalPlayClock:
         if missing:
             raise EmpiricalClockError(f"raw_pbp missing clock columns: {sorted(missing)}")
 
-        frame = raw_pbp.copy()
+        frame = _project_pbp(raw_pbp, required)
         frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
         frame = frame.loc[
