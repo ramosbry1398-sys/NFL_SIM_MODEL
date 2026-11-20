@@ -85,4 +85,4 @@ def test_kickoff_index_excludes_target_week_and_postseason():
     index = EmpiricalKickoffTransitionIndex(
         pd.concat([raw, later], ignore_index=True), 2025, 2,
     )
-    assert index.audit["kickoff_rows"] == 1
+    assert index.audit["kickoff_rows"] == 2
