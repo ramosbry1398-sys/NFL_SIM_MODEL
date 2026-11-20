@@ -186,6 +186,10 @@ class EmpiricalEventSampler:
             "season_type", "play_type", "posteam", "defteam",
             "yardline_100", "qtr", "game_seconds_remaining",
             "return_touchdown", "down", "ydstogo", "punt_blocked",
+            "return_team", "yrdln", "kickoff_return_yards",
+            "kickoff_touchback", "kickoff_in_endzone",
+            "kickoff_out_of_bounds", "kickoff_downed",
+            "kickoff_fair_catch", "kickoff_returner_player_id",
         }
         for spec in _EVENT_SPECS.values():
             needed_columns.add(spec["team_col"])
