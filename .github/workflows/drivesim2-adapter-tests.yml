@@ -50,6 +50,8 @@ on:
       - "drivesim2/test_empirical_phase_resolver.py"
       - "drivesim2/turnover_transition_index.py"
       - "drivesim2/test_turnover_transition_index.py"
+      - "drivesim2/kickoff_transition_index.py"
+      - "drivesim2/test_kickoff_transition_index.py"
       - "drivesim2/empirical_game_factory.py"
       - "drivesim2/test_empirical_game_factory.py"
       - ".github/workflows/drivesim2-adapter-tests.yml"
@@ -100,6 +102,8 @@ on:
       - "drivesim2/test_empirical_phase_resolver.py"
       - "drivesim2/turnover_transition_index.py"
       - "drivesim2/test_turnover_transition_index.py"
+      - "drivesim2/kickoff_transition_index.py"
+      - "drivesim2/test_kickoff_transition_index.py"
       - "drivesim2/empirical_game_factory.py"
       - "drivesim2/test_empirical_game_factory.py"
       - ".github/workflows/drivesim2-adapter-tests.yml"
@@ -119,4 +123,4 @@ jobs:
         run: python profile_research_archive.py
       - name: Run research and empirical core tests
         working-directory: drivesim2
-        run: python -m pytest -q test_research_adapter.py test_drivesim2_empirical.py test_special_event_sampler.py test_target_pool_outcome_audit.py test_event_semantic_distribution_audit.py test_target_event_anomaly_audit.py test_turnover_transition_audit.py test_game_state.py test_event_transitions.py test_kickoff_transition_audit.py test_drive_decision_index.py test_empirical_clock.py test_opening_drive_index.py test_game_model_context.py test_game_loop.py test_scrimmage_outcome_adapter.py test_try_decision_index.py test_try_outcome_adapter.py test_empirical_scrimmage_resolver.py test_empirical_phase_resolver.py test_turnover_transition_index.py test_empirical_game_factory.py
+        run: python -m pytest -q test_research_adapter.py test_drivesim2_empirical.py test_special_event_sampler.py test_target_pool_outcome_audit.py test_event_semantic_distribution_audit.py test_target_event_anomaly_audit.py test_turnover_transition_audit.py test_game_state.py test_event_transitions.py test_kickoff_transition_audit.py test_drive_decision_index.py test_empirical_clock.py test_opening_drive_index.py test_game_model_context.py test_game_loop.py test_scrimmage_outcome_adapter.py test_try_decision_index.py test_try_outcome_adapter.py test_empirical_scrimmage_resolver.py test_empirical_phase_resolver.py test_turnover_transition_index.py test_kickoff_transition_index.py test_empirical_game_factory.py
