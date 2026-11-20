@@ -39,6 +39,11 @@ The new research-only game-model components are:
   pairs a kickoff sample with the next live scrimmage row from the same
   historical game. It uses observed next possession and field position,
   conditions the kickoff draw at league level, and blocks return touchdowns.
+- `special_transition_index.py` / `test_special_transition_index.py`:
+  resolves punts and field goals from observed next-live-play continuations.
+  Made field goals enter the kickoff phase; missed field goals and punts use
+  the observed next offense/spot. A blocked punt recovered by the kicking team
+  uses observed next down/distance.
 - `drive_decision_index.py` / `test_drive_decision_index.py`: learns
   pregame situation-conditioned pass/run/punt/field-goal decision frequencies
   from raw PBP. It excludes no-play rows and fails closed below the configured
@@ -83,7 +88,7 @@ The new research-only game-model components are:
   offense-relative field position, skips return touchdowns, and fails closed
   for missing or contradictory continuations.
 - `empirical_game_factory.py` / `test_empirical_game_factory.py`: assembles
-  the pregame context, pass/run outcome index, turnover continuation index,
+  the pregame context, pass/run outcome index, turnover/kickoff/special-event continuation indexes,
   special-event sampler, player statline resolver, phase resolver, and shared
   game loop under one consistent recency/cutoff configuration.
 
