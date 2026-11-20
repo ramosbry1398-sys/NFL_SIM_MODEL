@@ -2,7 +2,7 @@ import pytest
 
 from game_state import (
     GameState, GameStateError, advance_ball, advance_clock, advance_period,
-    award_points, finish_game, opponent_of, record_scrimmage_play,
+    award_points, consume_play_clock, finish_game, opponent_of, record_scrimmage_play,
     start_new_drive,
 )
 
