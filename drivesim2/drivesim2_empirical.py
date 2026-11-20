@@ -837,7 +837,7 @@ def _simulate_team(
                     qb_stats["interceptions"] += 1
             if _flag(row, "fumble_lost"):
                 (rec_stats if completed and rec_stats is not None else qb_stats)["fumbles_lost"] += 1
-            first_down = _flag(row, "first_down") or (completed and yards >= state["distance"])
+            first_down = completed and yards >= state["distance"]
             if touchdown:
                 audit["team_touchdowns"] += 1
             if turnover:
@@ -861,7 +861,7 @@ def _simulate_team(
             if turnover:
                 r_stats["fumbles_lost"] += 1
                 audit["team_turnovers"] += 1
-            first_down = _flag(row, "first_down") or yards >= state["distance"]
+            first_down = yards >= state["distance"]
 
         audit["outcome_sources"][source] = audit["outcome_sources"].get(source, 0) + 1
         audit["outcome_pool_min_n"] = pool_n if audit["outcome_pool_min_n"] is None else min(audit["outcome_pool_min_n"], pool_n)
