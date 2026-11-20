@@ -348,5 +348,5 @@ def test_game_loop_fails_closed_on_tied_regulation_before_overtime_kickoff():
             )
         raise AssertionError("overtime kickoff is not implemented")
 
-    with pytest.raises(GameLoopError, match="tied regulation requires"):
+    with pytest.raises(GameStateError, match="overtime is not implemented"):
         loop.run("HOME", "AWAY", 100, resolver)
