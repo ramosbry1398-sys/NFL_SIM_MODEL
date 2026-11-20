@@ -48,8 +48,8 @@ def _context():
 def test_game_context_initializes_state_and_samples_decision_and_clock():
     context = _context()
     rng = np.random.default_rng(2026)
-    state, opening_audit = context.initialize_game("H", "A", rng)
-    assert state.possession in {"H", "A"}
+    state, opening_audit = context.initialize_game("HOME", "AWAY", rng)
+    assert state.possession in {"HOME", "AWAY"}
     assert state.yardline_100 == 75
     assert opening_audit["opening_sample_n"] == 6
 
@@ -66,8 +66,8 @@ def test_game_context_initializes_state_and_samples_decision_and_clock():
 
 def test_game_context_is_reproducible_with_a_shared_seed():
     a, b = _context(), _context()
-    state_a, audit_a = a.initialize_game("H", "A", np.random.default_rng(7))
-    state_b, audit_b = b.initialize_game("H", "A", np.random.default_rng(7))
+    state_a, audit_a = a.initialize_game("HOME", "AWAY", np.random.default_rng(7))
+    state_b, audit_b = b.initialize_game("HOME", "AWAY", np.random.default_rng(7))
     assert state_a == state_b
     assert audit_a == audit_b
     decision_a = a.choose_decision(state_a, np.random.default_rng(8))
