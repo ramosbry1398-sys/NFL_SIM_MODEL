@@ -58,6 +58,10 @@ The new research-only game-model components are:
   turnover-on-downs transitions. It fails closed on interceptions, lost
   fumbles, safeties, and unattributed touchdowns until their return/possession
   semantics are resolved.
+- `try_decision_index.py` / `test_try_decision_index.py` and
+  `try_outcome_adapter.py` / `test_try_outcome_adapter.py`: estimate
+  extra-point versus two-point choice by team and period, then normalize the
+  sampled conversion result and scoring.
 
 The phase-aware loop and ordinary scrimmage adapter are now connected by a
 stable transition contract, but the adapter is not yet wired to the existing
