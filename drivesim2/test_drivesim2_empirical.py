@@ -4,7 +4,7 @@ import pytest
 
 from drivesim2_empirical import (
     SimConfig, SimulationDataError, _EmpiricalOutcomeIndex,
-    _attach_week_age, _choose_role_player, simulate_matchup,
+    _attach_week_age, _choose_role_player, _update_down_state, simulate_matchup,
 )
 
 
@@ -390,3 +390,16 @@ def test_team_audit_and_player_statlines_reconcile_complete_play_accounting():
             team_stats["passing_tds"].sum() + team_stats["rushing_tds"].sum()
         )
 
+
+
+
+def test_down_progression_uses_simulated_yards_and_current_line_to_gain():
+    short_gain = {"down": 2, "distance": 10, "yardline_100": 50}
+    _update_down_state(short_gain, yards=8, turnover=False, touchdown=False)
+    assert short_gain["down"] == 3
+    assert short_gain["distance"] == 2
+
+    exact_line_gain = {"down": 2, "distance": 10, "yardline_100": 50}
+    _update_down_state(exact_line_gain, yards=10, turnover=False, touchdown=False)
+    assert exact_line_gain["down"] == 1
+    assert exact_line_gain["distance"] == 10
