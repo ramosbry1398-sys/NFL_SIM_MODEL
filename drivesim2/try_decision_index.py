@@ -4,6 +4,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+try:
+    from drive_decision_index import _project_pbp
+except ImportError:
+    from .drive_decision_index import _project_pbp
+
 
 class TryDecisionError(RuntimeError):
     """Raised when conversion-choice history is unsupported or ambiguous."""
@@ -36,7 +41,7 @@ class EmpiricalTryDecisionIndex:
         if missing:
             raise TryDecisionError(f"raw_pbp missing try-decision columns: {sorted(missing)}")
 
-        frame = raw_pbp.copy()
+        frame = _project_pbp(raw_pbp, required)
         frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
         frame = frame.loc[
