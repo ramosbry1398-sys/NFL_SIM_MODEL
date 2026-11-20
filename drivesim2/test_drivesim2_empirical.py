@@ -403,3 +403,28 @@ def test_down_progression_uses_simulated_yards_and_current_line_to_gain():
     _update_down_state(exact_line_gain, yards=10, turnover=False, touchdown=False)
     assert exact_line_gain["down"] == 1
     assert exact_line_gain["distance"] == 10
+
+
+
+def test_first_down_inside_red_zone_uses_goal_to_go_distance():
+    state = {"down": 3, "distance": 4, "yardline_100": 7}
+    _update_down_state(state, yards=5, turnover=False, touchdown=False)
+    assert state == {"down": 1, "distance": 2, "yardline_100": 2}
+
+
+def test_outcome_sampler_fails_closed_below_minimum_support():
+    pbp, _, _, _, _ = _fixtures()
+    sparse = pbp.loc[pbp["action"].eq("pass")].head(4).copy()
+    sampler = _EmpiricalOutcomeIndex(
+        _attach_week_age(sparse),
+        SimConfig(
+            recent_weeks=8,
+            min_player_outcomes=1000,
+            min_outcome_pool=5,
+        ),
+    )
+    with pytest.raises(SimulationDataError, match="meets min_outcome_pool=5"):
+        sampler.sample(
+            "NO_TEAM_HISTORY", "NO_DEFENSE_HISTORY", "pass",
+            1, 10, 50, "NO_PLAYER_HISTORY", np.random.default_rng(4),
+        )
