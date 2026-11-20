@@ -136,3 +136,35 @@ def test_non_integer_or_non_boolean_state_fields_fail_closed(kwargs):
 def test_boolean_points_are_not_accepted_as_integer_scores():
     with pytest.raises(GameStateError, match="one scoring event"):
         award_points(_state(), "HOME", True)
+
+
+
+def test_play_clock_saturates_at_period_expiry_and_reports_expiration():
+    state = _state(seconds_remaining=2)
+    updated, expired = consume_play_clock(state, 5)
+    assert updated.seconds_remaining == 0
+    assert expired is True
+    assert state.seconds_remaining == 2
+
+
+def test_play_clock_reports_exact_expiration():
+    updated, expired = consume_play_clock(_state(seconds_remaining=5), 5)
+    assert updated.seconds_remaining == 0
+    assert expired is True
+
+
+def test_play_clock_preserves_remaining_time_before_expiration():
+    updated, expired = consume_play_clock(_state(seconds_remaining=5), 3)
+    assert updated.seconds_remaining == 2
+    assert expired is False
+
+
+@pytest.mark.parametrize("seconds", [-1, 1.5, True])
+def test_play_clock_rejects_invalid_elapsed_seconds(seconds):
+    with pytest.raises(GameStateError):
+        consume_play_clock(_state(seconds_remaining=5), seconds)
+
+
+def test_play_clock_cannot_start_after_period_expiry():
+    with pytest.raises(GameStateError, match="after the period clock"):
+        consume_play_clock(_state(seconds_remaining=0), 1)
