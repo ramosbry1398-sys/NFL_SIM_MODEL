@@ -203,6 +203,10 @@ def build_empirical_game_bundle_from_tables(
     then adds the shared state and special-event transition indexes. No
     target-game player participation or outcomes are read.
     """
+    if type(target_season) is not int or type(target_week) is not int:
+        raise ValueError("target_season and target_week must be integers")
+    if not str(home_team).strip() or not str(away_team).strip() or str(home_team) == str(away_team):
+        raise ValueError("home_team and away_team must be distinct non-empty teams")
     sim_cfg = sim_config or SimConfig()
     pbp_pre = _eligible_scrimmage_rows(
         _regular_season(_pregame(raw_pbp, target_season, target_week))
