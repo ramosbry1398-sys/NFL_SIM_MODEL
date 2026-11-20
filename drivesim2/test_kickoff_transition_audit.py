@@ -19,7 +19,7 @@ def _raw():
                     "play_type": "kickoff",
                     "posteam": team,
                     "defteam": opp,
-                    "return_team": opp,
+                    "return_team": team,
                     "yardline_100": 35,
                     "yrdln": f"{team} 35",
                     "kick_distance": 65,
@@ -85,8 +85,8 @@ def test_audit_reports_team_labels_without_asserting_kicking_or_receiving_team()
         _raw(), _targets(), recent_weeks=2, min_sample=3
     )
     labels = report["row_relationship_checks"]["team_label_comparisons"]
-    assert labels["return_team_matches_defteam"] > 0
-    assert labels["return_team_matches_posteam"] == 0
+    assert labels["return_team_matches_posteam"] > 0
+    assert labels["return_team_matches_defteam"] == 0
     assert "posteam, defteam, and return_team relate" in report["limitations"][0]
 
 
