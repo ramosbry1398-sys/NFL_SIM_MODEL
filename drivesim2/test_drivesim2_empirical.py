@@ -4,7 +4,7 @@ import pytest
 
 from drivesim2_empirical import (
     SimConfig, SimulationDataError, _EmpiricalOutcomeIndex,
-    _attach_week_age, _choose_role_player, _normalise_weights, _update_down_state, simulate_matchup,
+    _attach_week_age, _choose_role_player, _make_profiles, _normalise_weights, _update_down_state, simulate_matchup,
 )
 
 
@@ -537,3 +537,33 @@ def test_compound_interception_and_fumble_outcome_fails_closed():
             ),
             seed=9,
         )
+
+
+
+def test_qb_role_usage_counts_sacks_as_dropbacks():
+    pbp, players, _, _, _ = _fixtures()
+    sack_rows = []
+    for week in range(1, 11):
+        row = pbp.loc[
+            pbp["week"].eq(week) & pbp["posteam"].eq("HOME")
+            & pbp["action"].eq("pass")
+        ].iloc[0].copy()
+        row["game_id"] = f"HOME_{week:02d}_SACK"
+        row["pass_attempt"] = 0
+        row["sack"] = 1
+        row["complete_pass"] = 0
+        row["receiver_player_id"] = None
+        row["receiving_yards"] = np.nan
+        sack_rows.append(row)
+    augmented = pd.concat([pbp, pd.DataFrame(sack_rows)], ignore_index=True)
+
+    cfg = SimConfig(recent_weeks=8, roster_lookback_weeks=8)
+    base_profiles = _make_profiles(players, pbp, 2025, 11, cfg, None)
+    augmented_profiles = _make_profiles(players, augmented, 2025, 11, cfg, None)
+    base_qb = base_profiles.loc[
+        base_profiles["team"].eq("HOME") & base_profiles["position"].eq("QB")
+    ].iloc[0]
+    augmented_qb = augmented_profiles.loc[
+        augmented_profiles["team"].eq("HOME") & augmented_profiles["position"].eq("QB")
+    ].iloc[0]
+    assert augmented_qb["passer_plays_w"] > base_qb["passer_plays_w"]
