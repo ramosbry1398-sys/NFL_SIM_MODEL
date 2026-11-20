@@ -103,7 +103,7 @@ class EmpiricalTurnoverTransitionIndex:
         for event in turnovers.to_dict("records"):
             key = (
                 str(event["game_id"]),
-                str(event["_play_id_num"]),
+                str(float(event["_play_id_num"])),
                 str(event["_turnover_type"]),
             )
             if int(pd.to_numeric(pd.Series([event["return_touchdown"]]), errors="coerce").fillna(0).iloc[0]) == 1:
