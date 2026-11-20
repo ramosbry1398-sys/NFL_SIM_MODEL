@@ -61,10 +61,10 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     monkeypatch.setattr(factory, "EmpiricalGameContext", _FakeContext)
     monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
     monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
+    monkeypatch.setattr(factory, "_eligible_scrimmage_rows", lambda frame: frame)
     monkeypatch.setattr(factory, "_EmpiricalOutcomeIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalTurnoverTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalKickoffTransitionIndex", _FakeIndex)
-    monkeypatch.setattr(factory, "EmpiricalSpecialTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalSpecialTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalEventSampler", _FakeEventSampler)
     monkeypatch.setattr(factory, "EmpiricalScrimmageResolver", _FakeScrimmageResolver)
@@ -72,11 +72,12 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     monkeypatch.setattr(factory, "EmpiricalGameLoop", _FakeLoop)
 
     raw = pd.DataFrame({"placeholder": [1]})
+    scrimmage = pd.DataFrame({column: [1] for column in factory._OUTCOME_POOL_REQUIRED})
     profiles = pd.DataFrame([
         {"team": "HOME", "player_id": "QB1", "position": "QB"},
     ])
     bundle = factory.build_empirical_game_bundle(
-        raw, profiles, 2025, 8,
+        raw, scrimmage, profiles, 2025, 8,
         sim_config=SimConfig(recent_weeks=6, recency_decay=0.9),
         position_usage={"HOME": {"QB": {"QB": 1.0}}},
         simulation_id=3,
@@ -85,9 +86,9 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     )
     assert isinstance(bundle.context, _FakeContext)
     assert isinstance(bundle.outcome_index, _FakeIndex)
+    assert bundle.outcome_index.args[0] is scrimmage
     assert isinstance(bundle.turnover_index, _FakeIndex)
     assert isinstance(bundle.kickoff_index, _FakeIndex)
-    assert isinstance(bundle.special_index, _FakeIndex)
     assert isinstance(bundle.special_index, _FakeIndex)
     assert isinstance(bundle.event_sampler, _FakeEventSampler)
     assert isinstance(bundle.scrimmage_resolver, _FakeScrimmageResolver)
@@ -107,7 +108,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
 def test_factory_rejects_inconsistent_model_recency_settings():
     with pytest.raises(ValueError, match="share recent_weeks and recency_decay"):
         factory.build_empirical_game_bundle(
-            pd.DataFrame(), pd.DataFrame(), 2025, 8,
+            pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), 2025, 8,
             sim_config=SimConfig(recent_weeks=6),
             game_config=GameModelConfig(recent_weeks=8),
         )
@@ -116,6 +117,7 @@ def test_factory_rejects_inconsistent_model_recency_settings():
 
 def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeypatch):
     raw = pd.DataFrame({"pbp": [1]})
+    scrimmage = pd.DataFrame({"scrimmage": [1]})
     player_games = pd.DataFrame({"player_games": [1]})
     position_week = pd.DataFrame({"position_week": [1]})
     roster = pd.DataFrame({"roster": [1]})
@@ -138,7 +140,7 @@ def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeyp
     monkeypatch.setattr(factory, "build_empirical_game_bundle", fake_build)
 
     result = factory.build_empirical_game_bundle_from_tables(
-        raw, player_games, position_week, "HOME", "AWAY", 2025, 8,
+        raw, scrimmage, player_games, position_week, "HOME", "AWAY", 2025, 8,
         sim_config=SimConfig(recent_weeks=6),
         pregame_roster=roster,
         simulation_id=4,
@@ -152,7 +154,8 @@ def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeyp
     ]
     args, kwargs = calls["build_args"]
     assert args[0] is raw
-    assert args[1] is profiles
+    assert args[1] is scrimmage
+    assert args[2] is profiles
     assert kwargs["simulation_id"] == 4
     assert kwargs["min_event_sample"] == 15
     assert kwargs["game_date"] == "2025-10-01"
@@ -163,7 +166,7 @@ def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeyp
 def test_factory_from_tables_rejects_same_home_and_away_team():
     with pytest.raises(ValueError, match="distinct non-empty teams"):
         factory.build_empirical_game_bundle_from_tables(
-            pd.DataFrame(), pd.DataFrame(), None,
+            pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), None,
             "HOME", "HOME", 2025, 8,
         )
 
@@ -173,6 +176,7 @@ def test_bundle_run_many_resets_each_simulation_and_reuses_indexes(monkeypatch):
     monkeypatch.setattr(factory, "EmpiricalGameContext", _FakeContext)
     monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
     monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
+    monkeypatch.setattr(factory, "_eligible_scrimmage_rows", lambda frame: frame)
     monkeypatch.setattr(factory, "_EmpiricalOutcomeIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalTurnoverTransitionIndex", _FakeIndex)
     monkeypatch.setattr(factory, "EmpiricalKickoffTransitionIndex", _FakeIndex)
@@ -183,6 +187,7 @@ def test_bundle_run_many_resets_each_simulation_and_reuses_indexes(monkeypatch):
     monkeypatch.setattr(factory, "EmpiricalGameLoop", _FakeLoop)
     bundle = factory.build_empirical_game_bundle(
         pd.DataFrame({"x": [1]}),
+        pd.DataFrame({column: [1] for column in factory._OUTCOME_POOL_REQUIRED}),
         pd.DataFrame([{"team": "HOME", "player_id": "QB1", "position": "QB"}]),
         2025, 8,
         sim_config=SimConfig(recent_weeks=6),
