@@ -87,3 +87,22 @@ def test_decision_index_excludes_no_play_penalties_and_special_teams_kickoffs():
         recent_weeks=4, min_sample=4,
     )
     assert len(index.frame) == len(frame)
+
+
+
+def test_decision_index_excludes_extra_point_and_two_point_tries():
+    frame = _pbp()
+    extra = frame.iloc[0].copy()
+    extra["play_type"] = "pass"
+    extra["extra_point_attempt"] = 1
+    extra["pass_attempt"] = 1
+    two_point = frame.iloc[1].copy()
+    two_point["play_type"] = "run"
+    two_point["two_point_attempt"] = 1
+    two_point["rush_attempt"] = 1
+    index = EmpiricalDriveDecisionIndex(
+        pd.concat([frame, pd.DataFrame([extra, two_point])], ignore_index=True),
+        target_season=2025, target_week=5,
+        recent_weeks=4, min_sample=4,
+    )
+    assert len(index.frame) == len(frame)
