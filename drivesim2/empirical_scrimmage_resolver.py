@@ -116,8 +116,8 @@ class EmpiricalScrimmageResolver:
         receiver_stats = None
         if has_target:
             receiver = _choose_role_player(
-                team_profiles, team, "REC", rng,
-                self.position_usage.get(str(team), {}).get("REC", {}),
+                team_profiles, str(primary["team"]), "REC", rng,
+                self.position_usage.get(str(primary["team"]), {}).get("REC", {}),
             )
             receiver_id = str(receiver["player_id"])
             receiver_stats = self._stats[receiver_id]
