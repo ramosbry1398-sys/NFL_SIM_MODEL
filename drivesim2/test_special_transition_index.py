@@ -34,6 +34,16 @@ def _raw():
          "posteam": "AWAY", "defteam": "HOME", "return_touchdown": 0,
          "field_goal_result": None, "yardline_100": 75, "down": 1, "ydstogo": 10,
          "qtr": 2, "game_seconds_remaining": 290},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "FG_BLOCK",
+         "play_id": 10, "play_type": "field_goal", "field_goal_attempt": 1,
+         "posteam": "HOME", "defteam": "AWAY", "return_touchdown": 0,
+         "field_goal_result": "blocked", "yardline_100": 25,
+         "qtr": 3, "game_seconds_remaining": 200},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "FG_BLOCK",
+         "play_id": 11, "play_type": "run", "rush_attempt": 1,
+         "posteam": "HOME", "defteam": "AWAY", "return_touchdown": 0,
+         "field_goal_result": None, "yardline_100": 20, "down": 4, "ydstogo": 10,
+         "qtr": 3, "game_seconds_remaining": 190},
         {"season": 2025, "season_type": "REG", "week": 1, "game_id": "PUNT_BLOCK",
          "play_id": 10, "play_type": "punt", "punt_attempt": 1,
          "punt_blocked": 1, "posteam": "HOME", "defteam": "AWAY",
@@ -108,3 +118,14 @@ def test_made_field_goal_still_requires_current_offense_and_opponent_labels():
     index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
     with pytest.raises(SpecialTransitionError, match="do not match current game state"):
         index.resolve(_state(possession="AWAY"), _raw().iloc[2], "field_goal", 3)
+
+
+
+def test_blocked_field_goal_recovered_by_kicking_team_uses_observed_down_distance():
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    result = index.resolve(_state(), _raw().loc[_raw()["game_id"].eq("FG_BLOCK")].iloc[0], "field_goal", 5)
+    assert result.event_type == "field_goal"
+    assert result.next_possession == "HOME"
+    assert result.next_yardline_100 == 20
+    assert result.next_down == 4
+    assert result.next_distance == 10
