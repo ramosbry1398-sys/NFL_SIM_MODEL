@@ -18,8 +18,16 @@ archive's team-week and team-situation play-calling tendencies, row-level
 historical scrimmage outcomes, player-level historical usage, and
 team-position usage priors to generate seeded player statline distributions.
 
-The immediate target is a 10-simulation smoke test for one game from the
-existing frozen 50-game manifest. This is not the 500-game validation batch.
+The current build is establishing a shared game-state layer and an explicit
+event-resolution contract before connecting special events to the empirical
+statline generator. The immediate target remains a controlled single-game
+smoke test from the frozen 50-game manifest, not the 500-game validation batch.
+
+The new research-only transition modules are:
+- `game_state.py` / `test_game_state.py`: pure shared game-state primitives.
+- `event_transitions.py` / `test_event_transitions.py`: applies only fully
+  resolved event outcomes supplied by a caller. It does not translate raw
+  historical kick/return/penalty fields into NFL rule decisions.
 
 ## Research archive
 
