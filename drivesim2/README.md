@@ -18,10 +18,10 @@ archive's team-week and team-situation play-calling tendencies, row-level
 historical scrimmage outcomes, player-level historical usage, and
 team-position usage priors to generate seeded player statline distributions.
 
-The current build is establishing a shared game-state layer and an explicit
-event-resolution contract before connecting special events to the empirical
-statline generator. The immediate target remains a controlled single-game
-smoke test from the frozen 50-game manifest, not the 500-game validation batch.
+The current build connects the empirical player-outcome model to a shared
+game-state loop. It is still research-stage: the next validation target is a
+controlled single-game smoke test using the frozen 50-game manifest, not the
+500-game validation batch.
 
 The new research-only game-model components are:
 - `game_state.py` / `test_game_state.py`: pure shared game-state primitives,
@@ -46,9 +46,8 @@ The new research-only game-model components are:
   uses observed next down/distance.
 - `drive_decision_index.py` / `test_drive_decision_index.py`: learns
   pregame situation-conditioned pass/run/punt/field-goal decision frequencies
-  from raw PBP. It excludes no-play rows and fails closed below the configured
-  support threshold. This decision index is not yet wired into the statline
-  simulation loop.
+  from raw PBP. It excludes no-play rows, fails closed below the configured
+  support threshold, and is consumed by the empirical scrimmage resolver.
 - `empirical_clock.py` / `test_empirical_clock.py`: learns action-specific
   elapsed time between successive live-play starts in the same period. It
   excludes period-boundary intervals and fails closed below clock support.
@@ -63,10 +62,10 @@ The new research-only game-model components are:
 - `game_loop.py` / `test_game_loop.py`: runs a phase-aware shared-state loop
   through scrimmage, try, kickoff, free-kick, period-end, and game-over phases.
 - `scrimmage_outcome_adapter.py` / `test_scrimmage_outcome_adapter.py`:
-  converts sampled pass/run rows into ordinary scrimmage, touchdown, and
-  turnover-on-downs transitions. It fails closed on interceptions, lost
-  fumbles, safeties, and unattributed touchdowns until their return/possession
-  semantics are resolved.
+  converts ordinary sampled pass/run rows into scrimmage, touchdown, and
+  turnover-on-downs transitions. Interceptions and lost fumbles are resolved
+  separately through paired historical continuations; safeties and defensive
+  return touchdowns remain blocked.
 - `try_decision_index.py` / `test_try_decision_index.py` and
   `try_outcome_adapter.py` / `test_try_outcome_adapter.py`: estimate
   extra-point versus two-point choice by team and period, then normalize the
@@ -75,9 +74,9 @@ The new research-only game-model components are:
   connects the situation decision index, player role selection, empirical
   pass/run outcome index, play-clock sampler, and normalized state adapter.
   It accumulates QB/RB/receiver statlines and preserves the empirical source
-  and support counts for every resolved scrimmage sample. It fails closed when
-  the decision index selects a punt or field goal because special-team
-  transition semantics are not yet resolved.
+  and support counts for every resolved scrimmage sample. It also routes punt
+  and field-goal decisions through the special-event sampler and observed
+  next-live-play transition index.
 - `empirical_phase_resolver.py` / `test_empirical_phase_resolver.py`:
   routes scrimmage, conversion, and ordinary kickoff phases through their
   empirical indexes and normalized adapters. Kickoff return touchdowns and
@@ -92,21 +91,22 @@ The new research-only game-model components are:
   special-event sampler, player statline resolver, phase resolver, and shared
   game loop under one consistent recency/cutoff configuration.
 
-The phase-aware loop and ordinary scrimmage adapter are now connected by a
-stable transition contract, but the adapter is not yet wired to the existing
-player-statline sampler. Special-team resolution, turnovers, coupled player
-outcomes, and overtime remain model-building work.
+The shared game path now connects opening possession/field position, drive
+and try decisions, empirical play-clock sampling, pass/run outcomes, player
+statline accumulation, turnovers, punts, field goals, kickoffs, and period
+advancement. Successful bundle runs return the game trace, player statlines,
+sampled outcome rows, and empirical-source/support audits.
 
-The shared loop now binds opening possession/field position, drive and try
-decisions, empirical clock sampling, ordinary pass/run progression, touchdown
-tries, kickoffs, and period advancement. Remaining integration work is to wire
-the existing player-statline sampler into the loop and resolve punt, field-goal
-miss, kickoff/free-kick return, interception, fumble, and overtime transitions.
+This is not yet a complete or calibrated game simulator. Return touchdowns
+(interception, fumble, punt, or kickoff), safeties/free kicks, and overtime
+remain fail-closed. The current statline accumulator covers QB/RB/receiver
+offense; punter, kicker, and returner statlines are not yet implemented.
 
-The kickoff and turnover audits also report the first subsequent live
-scrimmage row and observed team/field-position labels; return-touchdown rows are
-skipped when an intervening try and kickoff make the next scrimmage row
-non-immediate. These diagnostics do not approve event execution.
+The next-live-play indexes are unit-tested against synthetic sequences. They
+still require a full audit against the frozen raw PBP archive before their
+empirical support and transition rates can be treated as validated model
+evidence. The kickoff source-pool audit remains descriptive and does not
+establish return-team field semantics by itself.
 
 The empirical statline core now also validates its configuration, derives
 first downs from simulated yards gained rather than historical first-down
