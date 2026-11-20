@@ -7,11 +7,11 @@ import numpy as np
 import pandas as pd
 
 try:
-    from drive_decision_index import _classify
+    from drive_decision_index import _classify, _project_pbp
     from event_transitions import EventResolution
     from game_state import GameState
 except ImportError:
-    from .drive_decision_index import _classify
+    from .drive_decision_index import _classify, _project_pbp
     from .event_transitions import EventResolution
     from .game_state import GameState
 
@@ -48,7 +48,7 @@ class EmpiricalKickoffTransitionIndex:
             raise KickoffTransitionError(
                 f"raw_pbp missing kickoff-transition columns: {sorted(missing)}"
             )
-        frame = raw_pbp.copy()
+        frame = _project_pbp(raw_pbp, required, {"kickoff_attempt"})
         frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
         frame = frame.loc[
