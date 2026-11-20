@@ -85,6 +85,8 @@ def resolve_scrimmage_outcome(
         attempt = _flag(row, "pass_attempt")
         sack = _flag(row, "sack")
         completed = attempt and _flag(row, "complete_pass")
+        if attempt and sack:
+            raise ScrimmageOutcomeError("pass outcome cannot be both an attempt and a sack")
         if not attempt and not sack:
             raise ScrimmageOutcomeError("pass outcome must be an attempt or sack")
         if _flag(row, "pass_touchdown"):
