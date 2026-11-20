@@ -1,0 +1,191 @@
+"""Empirical kickoff continuation from kickoff row to next live scrimmage."""
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+try:
+    from drive_decision_index import _classify
+    from event_transitions import EventResolution
+    from game_state import GameState
+except ImportError:
+    from .drive_decision_index import _classify
+    from .event_transitions import EventResolution
+    from .game_state import GameState
+
+
+class KickoffTransitionError(RuntimeError):
+    """Raised when a kickoff sample lacks a validated next-scrimmage continuation."""
+
+
+class EmpiricalKickoffTransitionIndex:
+    """Pair pregame kickoff rows with the next live scrimmage row.
+
+    Kickoff row team labels are not used to infer the receiving team. The next
+    live scrimmage row supplies observed possession and field position; the
+    current game state validates that the next offense is the opponent of the
+    kicking team. Return touchdowns are blocked until their try/kickoff chain is
+    explicitly modeled.
+    """
+
+    def __init__(
+        self,
+        raw_pbp: pd.DataFrame,
+        target_season: int,
+        target_week: int,
+        game_date: str | None = None,
+    ) -> None:
+        if type(target_season) is not int or type(target_week) is not int:
+            raise ValueError("target_season and target_week must be integers")
+        required = {
+            "season", "week", "game_id", "play_id", "play_type", "posteam",
+            "return_touchdown", "yardline_100", "qtr", "game_seconds_remaining",
+        }
+        missing = required - set(raw_pbp.columns)
+        if missing:
+            raise KickoffTransitionError(
+                f"raw_pbp missing kickoff-transition columns: {sorted(missing)}"
+            )
+        frame = raw_pbp.copy()
+        frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
+        frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
+        frame = frame.loc[
+            (frame["_season"] * 100 + frame["_week"])
+            < (target_season * 100 + target_week)
+        ].copy()
+        if game_date is not None:
+            if "game_date" not in frame:
+                raise KickoffTransitionError(
+                    "game_date cutoff requested but raw_pbp has no game_date"
+                )
+            dates = pd.to_datetime(frame["game_date"], errors="coerce").dt.date
+            frame = frame.loc[dates < pd.Timestamp(game_date).date()].copy()
+        if "season_type" in frame:
+            frame = frame.loc[
+                frame["season_type"].astype("string").str.upper().eq("REG")
+            ].copy()
+        frame["_play_id_num"] = pd.to_numeric(frame["play_id"], errors="coerce")
+        frame = frame.loc[frame["_play_id_num"].notna()].copy()
+        frame["_play_type"] = frame["play_type"].astype("string").str.lower()
+        kickoffs = frame.loc[
+            frame["_play_type"].eq("kickoff")
+            | (
+                pd.to_numeric(
+                    frame.get("kickoff_attempt", pd.Series(0, index=frame.index)),
+                    errors="coerce",
+                ).fillna(0).eq(1)
+            )
+        ].copy()
+        frame["_action"] = _classify(frame)
+        no_play = (
+            pd.to_numeric(frame["no_play"], errors="coerce").fillna(0).eq(1)
+            if "no_play" in frame
+            else pd.Series(False, index=frame.index)
+        )
+        live = frame.loc[
+            frame["_action"].isin(["pass", "run"]) & ~no_play
+        ].sort_values(["game_id", "_play_id_num"], kind="stable")
+        self.live_by_game = {
+            game_id: group.reset_index(drop=True)
+            for game_id, group in live.groupby("game_id", sort=False)
+        }
+        self.transitions: dict[tuple[str, str], dict[str, Any]] = {}
+        self.audit = {
+            "pregame_rows": int(len(frame)),
+            "kickoff_rows": int(len(kickoffs)),
+            "paired": 0,
+            "return_touchdowns_blocked": 0,
+            "missing_next_live_play": 0,
+            "invalid_next_spot": 0,
+        }
+        for event in kickoffs.to_dict("records"):
+            key = (str(event["game_id"]), str(float(event["_play_id_num"])))
+            if pd.to_numeric(
+                pd.Series([event["return_touchdown"]]), errors="coerce"
+            ).fillna(0).eq(1).iloc[0]:
+                self.transitions[key] = {"status": "return_touchdown"}
+                self.audit["return_touchdowns_blocked"] += 1
+                continue
+            group = self.live_by_game.get(event["game_id"])
+            if group is None:
+                self.transitions[key] = {"status": "missing_next_live_play"}
+                self.audit["missing_next_live_play"] += 1
+                continue
+            ids = group["_play_id_num"].to_numpy(dtype=float)
+            pos = int(ids.searchsorted(float(event["_play_id_num"]), side="right"))
+            if pos >= len(group):
+                self.transitions[key] = {"status": "missing_next_live_play"}
+                self.audit["missing_next_live_play"] += 1
+                continue
+            nxt = group.iloc[pos]
+            spot = pd.to_numeric(
+                pd.Series([nxt.get("yardline_100")]), errors="coerce"
+            ).iloc[0]
+            if not np.isfinite(spot) or spot % 1 != 0 or not 1 <= int(spot) <= 100:
+                self.transitions[key] = {"status": "invalid_next_spot"}
+                self.audit["invalid_next_spot"] += 1
+                continue
+            self.transitions[key] = {
+                "status": "paired",
+                "next_possession": str(nxt["posteam"]),
+                "next_yardline_100": int(spot),
+                "kickoff_qtr": pd.to_numeric(
+                    pd.Series([event.get("qtr")]), errors="coerce"
+                ).iloc[0],
+                "kickoff_clock": pd.to_numeric(
+                    pd.Series([event.get("game_seconds_remaining")]), errors="coerce"
+                ).iloc[0],
+                "next_qtr": pd.to_numeric(
+                    pd.Series([nxt.get("qtr")]), errors="coerce"
+                ).iloc[0],
+                "next_clock": pd.to_numeric(
+                    pd.Series([nxt.get("game_seconds_remaining")]), errors="coerce"
+                ).iloc[0],
+            }
+            self.audit["paired"] += 1
+
+    def resolve(self, state: GameState, row: Any) -> EventResolution:
+        game_id = row.get("game_id")
+        play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
+        if pd.isna(game_id) or pd.isna(play_id):
+            raise KickoffTransitionError("sampled kickoff lacks game_id/play_id")
+        key = (str(game_id), str(float(play_id)))
+        transition = self.transitions.get(key)
+        if transition is None:
+            raise KickoffTransitionError("no pregame paired continuation for sampled kickoff")
+        status = transition["status"]
+        if status != "paired":
+            raise KickoffTransitionError(
+                f"sampled kickoff continuation is unsupported: {status}"
+            )
+        expected_receiving_team = (
+            state.away_team if state.possession == state.home_team else state.home_team
+        )
+        if transition["next_possession"] != expected_receiving_team:
+            raise KickoffTransitionError(
+                "observed next possession is not the opponent of the kicking team"
+            )
+        kick_qtr = transition["kickoff_qtr"]
+        next_qtr = transition["next_qtr"]
+        kick_clock = transition["kickoff_clock"]
+        next_clock = transition["next_clock"]
+        if pd.isna(kick_qtr) or pd.isna(next_qtr) or pd.isna(kick_clock) or pd.isna(next_clock):
+            raise KickoffTransitionError("kickoff sequence lacks period/clock values")
+        if int(kick_qtr) == int(next_qtr):
+            observed_elapsed = float(kick_clock) - float(next_clock)
+            if observed_elapsed < 0:
+                raise KickoffTransitionError("same-period kickoff clock moved backwards")
+            elapsed = min(int(round(observed_elapsed)), state.seconds_remaining)
+        else:
+            elapsed = state.seconds_remaining
+        next_phase = "scrimmage"
+        return EventResolution(
+            event_type="kickoff",
+            event_team=state.possession,
+            next_possession=transition["next_possession"],
+            next_yardline_100=transition["next_yardline_100"],
+            elapsed_seconds=elapsed,
+            next_phase=next_phase,
+        )
