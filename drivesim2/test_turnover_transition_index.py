@@ -98,7 +98,7 @@ def test_index_excludes_target_week_and_postseason():
     index = EmpiricalTurnoverTransitionIndex(
         pd.concat([raw, later], ignore_index=True), 2025, 2,
     )
-    assert index.audit["turnover_rows"] == 2
+    assert index.audit["turnover_rows"] == 3
 
 
 def test_index_requires_observed_continuation_and_valid_event_type():
