@@ -100,8 +100,10 @@ def resolve_scrimmage_outcome(
     else:
         if _flag(row, "pass_touchdown"):
             raise ScrimmageOutcomeError("rushing play cannot carry a passing touchdown flag")
-        if not _flag(row, "rush_attempt") and pd.isna(row.get("rusher_player_id")):
-            raise ScrimmageOutcomeError("run outcome lacks a credited rushing attempt")
+        if not _flag(row, "rush_attempt") or pd.isna(row.get("rusher_player_id")):
+            raise ScrimmageOutcomeError(
+                "run outcome lacks an explicitly credited rushing attempt and rusher"
+            )
         touchdown = _flag(row, "rush_touchdown")
 
     if _flag(row, "touchdown") and not touchdown:
