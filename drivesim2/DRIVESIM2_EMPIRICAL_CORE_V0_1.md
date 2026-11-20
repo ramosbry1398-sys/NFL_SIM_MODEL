@@ -136,6 +136,8 @@ validated against the frozen target-game audits.
 - `drivesim2_empirical.py`: independent simulation core (v0.1.3, pre-indexed offense/defense sampling with stat-attribution filters)
 - `game_state.py` and `test_game_state.py`: pure shared game-state primitives and regression tests
 - `event_transitions.py` and `test_event_transitions.py`: explicit resolved-event contract and state transition tests
+- `kickoff_transition_audit.py` and `test_kickoff_transition_audit.py`: frozen-pool kickoff source-field and team-label diagnostics; execution remains blocked until the Colab audit output is reviewed
+- `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
 - `COLAB_RUN_EMPIRICAL_CORE.md`: one-cell Colab smoke-test instructions
