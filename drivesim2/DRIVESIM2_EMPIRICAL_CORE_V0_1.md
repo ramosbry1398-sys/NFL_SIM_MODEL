@@ -213,6 +213,7 @@ raw PBP before their empirical transition rates are considered validated.
 - `empirical_phase_resolver.py` and `test_empirical_phase_resolver.py`: composite scrimmage/try/kickoff phase routing
 - `turnover_transition_index.py` and `test_turnover_transition_index.py`: observed next-live-play turnover continuation
 - `empirical_game_factory.py` and `test_empirical_game_factory.py`: matchup bundle wiring
+- `COLAB_RUN_CONNECTED_GAME.md`: one-game connected engine smoke test from full raw PBP and pregame player tables
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
