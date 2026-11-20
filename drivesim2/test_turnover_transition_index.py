@@ -109,3 +109,10 @@ def test_index_requires_observed_continuation_and_valid_event_type():
         index.resolve(_state(), raw.iloc[0], "interception", 2)
     with pytest.raises(TurnoverTransitionError, match="event_type"):
         index.resolve(_state(), raw.iloc[0], "punt", 2)
+
+
+
+def test_index_rejects_non_integer_elapsed_seconds():
+    index = EmpiricalTurnoverTransitionIndex(_raw(), 2025, 2)
+    with pytest.raises(TurnoverTransitionError, match="non-negative integer"):
+        index.resolve(_state(), _raw().iloc[0], "interception", 2.5)
