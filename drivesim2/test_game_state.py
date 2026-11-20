@@ -37,7 +37,7 @@ def test_ball_coordinate_and_signed_yardage():
     assert advance_ball(state, 7).yardline_100 == 35
     assert advance_ball(state, -4).yardline_100 == 46
     with pytest.raises(GameStateError, match="goal line"):
-        advance_ball(state, 50)
+        advance_ball(state, 42)
 
 
 def test_first_down_resets_down_and_distance_and_counts_play():
@@ -76,6 +76,8 @@ def test_new_drive_requires_explicit_valid_possession_and_spot():
     assert (updated.down, updated.distance, updated.drive_id, updated.plays_in_drive) == (1, 10, 2, 0)
     with pytest.raises(GameStateError):
         start_new_drive(state, "OTHER", 75)
+    with pytest.raises(GameStateError, match="yardline_100"):
+        start_new_drive(state, "AWAY", 0)
 
 
 def test_scoring_updates_only_the_score_and_does_not_assume_kickoff():
@@ -84,6 +86,8 @@ def test_scoring_updates_only_the_score_and_does_not_assume_kickoff():
     assert (updated.home_score, updated.away_score) == (0, 6)
     assert updated.possession == state.possession
     assert updated.yardline_100 == state.yardline_100
+    with pytest.raises(GameStateError, match="one scoring event"):
+        award_points(state, "HOME", 7)
 
 
 def test_period_advances_only_at_zero_and_regulation_end_is_explicit():
@@ -110,7 +114,8 @@ def test_finish_game_is_explicit_and_terminal():
 @pytest.mark.parametrize("kwargs", [
     {"period": 0}, {"period": 5}, {"seconds_remaining": 901},
     {"down": 0}, {"down": 5}, {"distance": 0},
-    {"yardline_100": 101}, {"possession": "OTHER"},
+    {"yardline_100": 101}, {"yardline_100": 0}, {"distance": 11, "yardline_100": 10},
+    {"possession": "OTHER"},
     {"home_score": -1}, {"drive_id": 0}, {"plays_in_drive": -1},
 ])
 def test_invalid_game_states_fail_closed(kwargs):
