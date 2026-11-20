@@ -184,8 +184,12 @@ class EmpiricalEventSampler:
         if game_date is not None:
             dates = pd.to_datetime(frame["game_date"], errors="coerce").dt.date
             frame = frame.loc[dates < pd.Timestamp(game_date).date()].copy()
+        if "season_type" in frame:
+            frame = frame.loc[
+                frame["season_type"].astype("string").str.upper().eq("REG")
+            ].copy()
         if frame.empty:
-            raise EventSamplerError("no pregame raw PBP rows remain after cutoff")
+            raise EventSamplerError("no pregame regular-season raw PBP rows remain after cutoff")
         self.season, self.week = int(season), int(week)
         self.recent_weeks, self.min_sample = int(recent_weeks), int(min_sample)
         self.frame = frame.reset_index(drop=True)
