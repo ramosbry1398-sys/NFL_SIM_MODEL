@@ -83,6 +83,29 @@ player-identity table. Player identities and historical usage come from
   Historical validation should use a true pregame depth chart/roster when one
   is available.
 
+## Shared game-state and event-transition foundation
+
+The research branch now contains two isolated layers that are not yet wired
+into the empirical player-statline loop:
+
+- `game_state.py` defines immutable shared state for both teams, including
+  possession, period clock, score, down, distance, field position, and drive
+  counters. Its scrimmage transition covers only ordinary non-scoring,
+  non-turnover plays and fourth-down failures.
+- `event_transitions.py` applies a caller-supplied, fully normalized event
+  resolution. The caller must provide next possession, next offense-relative
+  yardline, elapsed clock, points/scoring team, and next event phase. Penalties
+  also require explicitly enforced next down and distance.
+
+The historical special-event sampler does not itself provide all of those
+resolved values. In particular, kick distance and return yards are not
+silently converted into a receiving spot; fumble recovery yards and return
+yards remain distinct; and penalty accept/decline/offsetting/enforcement is
+not inferred. The transition layer is therefore a contract and state-update
+primitive, not approval to execute raw sampled events. Event execution remains
+blocked until source-field semantics and rules resolution are independently
+validated against the frozen target-game audits.
+
 ## Deliberate v0.1 simplifications
 
 - Team play volume is sampled from historical game-level scrimmage play counts.
@@ -111,6 +134,8 @@ player-identity table. Player identities and historical usage come from
 ## Files
 
 - `drivesim2_empirical.py`: independent simulation core (v0.1.3, pre-indexed offense/defense sampling with stat-attribution filters)
+- `game_state.py` and `test_game_state.py`: pure shared game-state primitives and regression tests
+- `event_transitions.py` and `test_event_transitions.py`: explicit resolved-event contract and state transition tests
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
 - `COLAB_RUN_EMPIRICAL_CORE.md`: one-cell Colab smoke-test instructions
