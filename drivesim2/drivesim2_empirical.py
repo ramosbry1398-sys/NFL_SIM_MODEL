@@ -829,7 +829,12 @@ def _simulate_team(
                     "outcome-pool eligibility filter failed"
                 )
             turnover = _flag(row, "interception") or _flag(row, "fumble_lost")
-            touchdown = _flag(row, "pass_touchdown") or (_flag(row, "touchdown") and completed)
+            # Credit only explicit offensive passing TDs on completed attempts.
+            # Generic touchdown flags can also describe defensive return scores.
+            touchdown = (
+                attempt and completed and not turnover
+                and _flag(row, "pass_touchdown")
+            )
             yards = int(round(_num(
                 row.get("receiving_yards"),
                 _num(row.get("yards_gained"), 0.0),
@@ -876,7 +881,9 @@ def _simulate_team(
             r_stats = stats[str(rusher["player_id"])]
             yards = int(round(_num(row.get("rushing_yards"))))
             turnover = _flag(row, "fumble_lost")
-            touchdown = _flag(row, "rush_touchdown") or (_flag(row, "touchdown") and not turnover)
+            # Use the credited rushing-TD flag, not the generic play TD flag,
+            # which may describe a recovery/return score.
+            touchdown = not turnover and _flag(row, "rush_touchdown")
             r_stats["carries"] += 1
             audit["credited_carries"] += 1
             r_stats["rushing_yards"] += yards
