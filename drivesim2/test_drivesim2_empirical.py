@@ -277,11 +277,17 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     penalty_no_play["penalty_no_play"] = 1
     conversion_attempt = pbp.loc[pbp["action"].eq("pass")].iloc[[3]].copy()
     conversion_attempt["two_point_attempt"] = 1
+    non_attempt_target = pbp.loc[pbp["action"].eq("pass")].iloc[[4]].copy()
+    non_attempt_target["game_id"] = "NON_ATTEMPT_TARGET"
+    non_attempt_target["pass_attempt"] = 0
+    non_attempt_target["sack"] = 0
+    non_attempt_target["receiver_player_id"] = "GHOST_TARGET"
 
     augmented = pd.concat(
         [
             pbp, invalid_run, no_play, invalid_completion,
             untargeted_incompletion, penalty_no_play, conversion_attempt,
+            non_attempt_target,
         ],
         ignore_index=True,
     )
@@ -301,6 +307,7 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     assert not pass_rows.get("no_play", pd.Series(0, index=pass_rows.index)).fillna(0).astype(int).eq(1).any()
     assert not pass_rows["penalty_no_play"].fillna(0).astype(int).eq(1).any()
     assert not pass_rows["two_point_attempt"].fillna(0).astype(int).eq(1).any()
+    assert not pass_rows["receiver_player_id"].eq("GHOST_TARGET").any()
 
     # Legitimate targetless incompletions remain in the pass pool.
     assert (
