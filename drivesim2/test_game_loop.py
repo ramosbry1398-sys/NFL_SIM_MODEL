@@ -326,7 +326,7 @@ def test_game_loop_fails_closed_on_tied_regulation_before_overtime_kickoff():
             return GameState(
                 home_team=home, away_team=away, possession=home,
                 seconds_remaining=0, yardline_100=5, down=1, distance=5,
-                period=4, home_score=20, away_score=20,
+                period=4, home_score=20, away_score=26,
             ), {"source": "test"}
 
     loop = EmpiricalGameLoop(TiedRegulationContext(), max_events=10)
@@ -337,7 +337,7 @@ def test_game_loop_fails_closed_on_tied_regulation_before_overtime_kickoff():
                 event_type="touchdown", event_team=state.possession,
                 next_possession=state.possession, next_yardline_100=85,
                 elapsed_seconds=0, next_phase="try",
-                points_awarded=0, scoring_team=None,
+                points_awarded=6, scoring_team=state.possession,
             )
         if phase == "try":
             return EventResolution(
