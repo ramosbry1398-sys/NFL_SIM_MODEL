@@ -56,8 +56,12 @@ class EmpiricalOpeningDriveIndex:
             (frame["_season"] * 100 + frame["_week"])
             < (target_season * 100 + target_week)
         ].copy()
+        if "season_type" in frame:
+            frame = frame.loc[
+                frame["season_type"].astype("string").str.upper().eq("REG")
+            ].copy()
         if frame.empty:
-            raise OpeningDriveError("no pregame play rows remain after cutoff")
+            raise OpeningDriveError("no pregame regular-season play rows remain after cutoff")
 
         frame["_action"] = _classify(frame)
         frame = frame.loc[frame["_action"].isin(["pass", "run"])].copy()
