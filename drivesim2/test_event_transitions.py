@@ -297,3 +297,41 @@ def test_free_kick_return_touchdown_moves_to_try_phase():
     assert result.state.away_score == 6
     assert result.state.possession == "AWAY"
     assert result.next_phase == "try"
+
+
+
+def test_ordinary_scrimmage_transition_updates_down_field_and_drive_count():
+    result = apply_event_resolution(_state(), _resolution(
+        event_type="scrimmage",
+        next_possession="HOME",
+        next_yardline_100=70,
+        next_down=2,
+        next_distance=5,
+        next_phase="scrimmage",
+    ))
+    assert result.state.yardline_100 == 70
+    assert result.state.down == 2
+    assert result.state.distance == 5
+    assert result.state.plays_in_drive == 1
+
+
+def test_ordinary_scrimmage_transition_requires_explicit_down_distance():
+    with pytest.raises(EventTransitionError, match="requires explicit next down"):
+        apply_event_resolution(_state(), _resolution(
+            event_type="scrimmage",
+            next_possession="HOME",
+            next_yardline_100=70,
+            next_phase="scrimmage",
+        ))
+
+
+def test_ordinary_scrimmage_transition_cannot_change_possession():
+    with pytest.raises(EventTransitionError, match="must retain possession"):
+        apply_event_resolution(_state(), _resolution(
+            event_type="scrimmage",
+            next_possession="AWAY",
+            next_yardline_100=70,
+            next_down=1,
+            next_distance=10,
+            next_phase="scrimmage",
+        ))
