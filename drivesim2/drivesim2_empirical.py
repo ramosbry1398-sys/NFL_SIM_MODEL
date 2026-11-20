@@ -149,7 +149,11 @@ def _eligible_scrimmage_rows(frame: pd.DataFrame) -> pd.DataFrame:
     has_rushing_yards = pd.to_numeric(out["rushing_yards"], errors="coerce").notna()
     has_receiving_yards = pd.to_numeric(out["receiving_yards"], errors="coerce").notna()
 
-    valid_pass = is_pass & (pass_attempt | sack)
+    # A pass row cannot be sampled when the source flags it as both an
+    # official pass attempt and a sack. Keep the adapter's strict invariant;
+    # exclude ambiguous historical rows before building any outcome pools.
+    conflicting_pass_flags = pass_attempt & sack
+    valid_pass = is_pass & (pass_attempt | sack) & ~conflicting_pass_flags
     valid_pass &= ~(completed & ~(has_receiver & has_receiving_yards))
     valid_run = is_run & has_rusher & has_rushing_yards
 
