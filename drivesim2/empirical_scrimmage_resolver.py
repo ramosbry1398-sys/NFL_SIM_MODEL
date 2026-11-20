@@ -83,7 +83,7 @@ class EmpiricalScrimmageResolver:
 
     def _apply_player_outcome(
         self, action: str, team_profiles: pd.DataFrame, primary: pd.Series,
-        row: Any,
+        row: Any, rng: np.random.Generator,
     ) -> str | None:
         player_id = str(primary["player_id"])
         primary_stats = self._stats[player_id]
@@ -110,7 +110,7 @@ class EmpiricalScrimmageResolver:
         receiver_stats = None
         if has_target:
             receiver = _choose_role_player(
-                team_profiles, team, "REC", np.random.default_rng(0),
+                team_profiles, team, "REC", rng,
                 self.position_usage.get(str(team), {}).get("REC", {}),
             )
             receiver_id = str(receiver["player_id"])
@@ -176,7 +176,9 @@ class EmpiricalScrimmageResolver:
         resolution = resolve_scrimmage_outcome(
             state, row, action, elapsed
         )
-        receiver_id = self._apply_player_outcome(action, team_profiles, player, row)
+        receiver_id = self._apply_player_outcome(
+            action, team_profiles, player, row, rng
+        )
         self.sampled_rows.append({
             "team": team,
             "opponent": defense,
