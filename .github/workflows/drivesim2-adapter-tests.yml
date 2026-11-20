@@ -56,6 +56,8 @@ on:
       - "drivesim2/test_kickoff_transition_audit.py"
       - "drivesim2/drive_decision_index.py"
       - "drivesim2/test_drive_decision_index.py"
+      - "drivesim2/empirical_clock.py"
+      - "drivesim2/test_empirical_clock.py"
       - ".github/workflows/drivesim2-adapter-tests.yml"
 
 jobs:
