@@ -122,12 +122,18 @@ def test_index_rejects_non_integer_elapsed_seconds():
 def test_compound_interception_and_fumble_row_isolated_not_global_build_failure():
     raw = _raw()
     compound = raw.iloc[[0]].copy()
+    compound["game_id"] = "G4"
     compound["fumble_lost"] = 1
-    raw = pd.concat([raw, compound], ignore_index=True)
+    continuation = raw.loc[raw["game_id"].eq("G1") & raw["play_id"].eq(12)].copy()
+    continuation["game_id"] = "G4"
+    continuation["play_id"] = 11
+    raw = pd.concat([raw, compound, continuation], ignore_index=True)
     index = EmpiricalTurnoverTransitionIndex(raw, 2025, 2)
     assert index.audit["compound_turnover_rows"] == 1
-    # The original INT remains pairable; the compound duplicate is blocked.
+    # The original INT remains independently pairable; the compound event is blocked.
     assert index.audit["paired"] == 2
+    original_int = _raw().iloc[0]
+    assert index.resolve(_state(), original_int, "interception", 3).next_possession == "AWAY"
     compound_row = compound.iloc[0]
     with pytest.raises(TurnoverTransitionError, match="compound_turnover_unsupported"):
         index.resolve(_state(), compound_row, "interception", 3)
