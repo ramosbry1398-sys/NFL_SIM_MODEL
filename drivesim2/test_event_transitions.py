@@ -206,3 +206,68 @@ def test_game_over_phase_is_terminal():
 
 def test_opponent_helper_is_explicit():
     assert require_opponent_possession(_state(), "HOME") == "AWAY"
+
+
+
+def test_offensive_touchdown_awards_points_and_moves_to_try_phase():
+    result = apply_event_resolution(_state(yardline_100=1), _resolution(
+        event_type="touchdown",
+        next_possession="HOME",
+        next_yardline_100=98,
+        next_phase="try",
+        points_awarded=6,
+        scoring_team="HOME",
+    ))
+    assert result.state.home_score == 6
+    assert result.state.possession == "HOME"
+    assert result.next_phase == "try"
+
+
+def test_safety_awards_opponent_and_moves_to_free_kick_phase():
+    result = apply_event_resolution(_state(yardline_100=98), _resolution(
+        event_type="safety",
+        next_possession="AWAY",
+        next_yardline_100=75,
+        next_phase="free_kick",
+        points_awarded=2,
+        scoring_team="AWAY",
+    ))
+    assert result.state.away_score == 2
+    assert result.state.possession == "AWAY"
+    assert result.next_phase == "free_kick"
+
+
+def test_turnover_on_downs_requires_opponent_possession():
+    result = apply_event_resolution(_state(down=4, distance=2), _resolution(
+        event_type="turnover_on_downs",
+        next_possession="AWAY",
+        next_yardline_100=40,
+        next_phase="scrimmage",
+    ))
+    assert result.state.possession == "AWAY"
+    assert result.state.down == 1
+
+
+@pytest.mark.parametrize("changes", [
+    {"next_phase": "scrimmage"},
+    {"next_possession": "AWAY"},
+    {"scoring_team": "AWAY"},
+])
+def test_touchdown_rejects_contradictory_transition(changes):
+    base = {
+        "event_type": "touchdown", "next_possession": "HOME",
+        "next_yardline_100": 98, "next_phase": "try",
+        "points_awarded": 6, "scoring_team": "HOME",
+    }
+    base.update(changes)
+    with pytest.raises(EventTransitionError):
+        apply_event_resolution(_state(), _resolution(**base))
+
+
+def test_safety_rejects_wrong_scoring_team_or_phase():
+    with pytest.raises(EventTransitionError, match="safety must award"):
+        apply_event_resolution(_state(), _resolution(
+            event_type="safety", next_possession="AWAY",
+            next_yardline_100=75, next_phase="free_kick",
+            points_awarded=2, scoring_team="HOME",
+        ))
