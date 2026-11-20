@@ -123,6 +123,20 @@ def test_scrimmage_adapter_rejects_noninteger_yardage():
         resolve_scrimmage_outcome(_state(), _row(yards_gained=2.5), "run", 5)
 
 
+def test_goal_line_error_includes_sample_identity_and_state_diagnostics():
+    row = _row(yards_gained=12, game_id="G1", play_id=44)
+    with pytest.raises(ScrimmageOutcomeError) as exc:
+        resolve_scrimmage_outcome(
+            _state(yardline_100=10), row, "run", 5
+        )
+    message = str(exc.value)
+    assert "game_id': 'G1'" in message
+    assert "play_id': 44" in message
+    assert "yardline_100=10" in message
+    assert "yards_gained=12" in message
+    assert "computed_next_spot=-2" in message
+
+
 
 def test_offensive_touchdown_flag_must_match_play_type():
     with pytest.raises(ScrimmageOutcomeError, match="rushing play cannot carry"):
