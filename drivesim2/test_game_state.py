@@ -1,0 +1,114 @@
+import pytest
+
+from game_state import (
+    GameState, GameStateError, advance_ball, advance_clock, advance_period,
+    advance_clock, award_points, finish_game, opponent_of, record_scrimmage_play,
+    start_new_drive,
+)
+
+
+def _state(**changes):
+    values = dict(home_team="HOME", away_team="AWAY", possession="HOME")
+    values.update(changes)
+    return GameState(**values)
+
+
+def test_initial_state_and_team_opponent_are_explicit():
+    state = _state()
+    assert (state.period, state.seconds_remaining, state.down, state.distance) == (1, 900, 1, 10)
+    assert opponent_of(state, "HOME") == "AWAY"
+    assert opponent_of(state, "AWAY") == "HOME"
+    with pytest.raises(GameStateError, match="not part"):
+        opponent_of(state, "OTHER")
+
+
+def test_clock_consumption_is_pure_and_cannot_cross_period():
+    state = _state(seconds_remaining=37)
+    updated = advance_clock(state, 12)
+    assert updated.seconds_remaining == 25
+    assert state.seconds_remaining == 37
+    assert advance_clock(state, 37).seconds_remaining == 0
+    with pytest.raises(GameStateError, match="cross a period"):
+        advance_clock(state, 38)
+
+
+def test_ball_coordinate_and_signed_yardage():
+    state = _state(yardline_100=42)
+    assert advance_ball(state, 7).yardline_100 == 35
+    assert advance_ball(state, -4).yardline_100 == 46
+    with pytest.raises(GameStateError, match="goal line"):
+        advance_ball(state, 50)
+
+
+def test_first_down_resets_down_and_distance_and_counts_play():
+    state = _state(down=2, distance=6, yardline_100=40, plays_in_drive=3)
+    updated = record_scrimmage_play(state, 8, 6)
+    assert (updated.yardline_100, updated.down, updated.distance) == (32, 1, 10)
+    assert updated.plays_in_drive == 4
+    assert updated.seconds_remaining == 894
+
+
+def test_short_gain_advances_down_and_reduces_distance():
+    state = _state(down=2, distance=7, yardline_100=50)
+    updated = record_scrimmage_play(state, 3, 5)
+    assert (updated.yardline_100, updated.down, updated.distance) == (47, 3, 4)
+
+
+def test_failed_fourth_down_flips_possession_and_mirrors_spot():
+    state = _state(down=4, distance=3, yardline_100=40, drive_id=8, plays_in_drive=5)
+    updated = record_scrimmage_play(state, 1, 4)
+    assert updated.possession == "AWAY"
+    assert updated.yardline_100 == 59
+    assert (updated.down, updated.distance, updated.drive_id, updated.plays_in_drive) == (1, 10, 9, 0)
+
+
+def test_exact_line_to_gain_on_fourth_down_converts():
+    state = _state(down=4, distance=3, yardline_100=40)
+    updated = record_scrimmage_play(state, 3, 4)
+    assert updated.possession == "HOME"
+    assert (updated.down, updated.distance, updated.yardline_100) == (1, 10, 37)
+
+
+def test_new_drive_requires_explicit_valid_possession_and_spot():
+    state = _state(plays_in_drive=6)
+    updated = start_new_drive(state, "AWAY", 75)
+    assert updated.possession == "AWAY"
+    assert (updated.down, updated.distance, updated.drive_id, updated.plays_in_drive) == (1, 10, 2, 0)
+    with pytest.raises(GameStateError):
+        start_new_drive(state, "OTHER", 75)
+
+
+def test_scoring_updates_only_the_score_and_does_not_assume_kickoff():
+    state = _state()
+    updated = award_points(state, "AWAY", 6)
+    assert (updated.home_score, updated.away_score) == (0, 6)
+    assert updated.possession == state.possession
+    assert updated.yardline_100 == state.yardline_100
+
+
+def test_period_advances_only_at_zero_and_regulation_end_is_explicit():
+    state = _state(period=2, seconds_remaining=0)
+    updated = advance_period(state)
+    assert (updated.period, updated.seconds_remaining) == (3, 900)
+    final_period = advance_period(_state(period=4, seconds_remaining=0))
+    assert final_period.game_over is True
+    with pytest.raises(GameStateError, match="while time remains"):
+        advance_period(_state(period=1, seconds_remaining=1))
+
+
+def test_finish_game_is_explicit_and_terminal():
+    finished = finish_game(_state())
+    assert finished.game_over
+    with pytest.raises(GameStateError, match="after game_over"):
+        advance_clock(finished, 1)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"period": 0}, {"period": 5}, {"seconds_remaining": 901},
+    {"down": 0}, {"down": 5}, {"distance": 0},
+    {"yardline_100": 101}, {"possession": "OTHER"},
+    {"home_score": -1}, {"drive_id": 0}, {"plays_in_drive": -1},
+])
+def test_invalid_game_states_fail_closed(kwargs):
+    with pytest.raises(GameStateError):
+        _state(**kwargs)
