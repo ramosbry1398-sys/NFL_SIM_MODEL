@@ -1,0 +1,113 @@
+import numpy as np
+import pytest
+
+from event_transitions import EventResolution
+from game_loop import EmpiricalGameLoop, GameLoopError
+from game_model_context import EmpiricalGameContext, GameModelConfig
+from game_state import GameStateError
+
+from test_game_model_context import _raw_pbp
+
+
+def _context():
+    return EmpiricalGameContext(
+        _raw_pbp(), target_season=2025, target_week=7,
+        config=GameModelConfig(
+            recent_weeks=6, min_opening_sample=6,
+            min_decision_sample=1, min_clock_sample=1,
+        ),
+    )
+
+
+def test_game_loop_runs_shared_touchdown_try_kickoff_and_period_sequence():
+    loop = EmpiricalGameLoop(_context(), max_events=20)
+    call_count = {"scrimmage": 0}
+
+    def resolver(state, phase, rng, context):
+        if phase == "scrimmage" and call_count["scrimmage"] == 0:
+            call_count["scrimmage"] += 1
+            return EventResolution(
+                event_type="touchdown", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=10, next_phase="try",
+                points_awarded=6, scoring_team=state.possession,
+            )
+        if phase == "try":
+            return EventResolution(
+                event_type="extra_point", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=0, next_phase="kickoff",
+                points_awarded=1, scoring_team=state.possession,
+            )
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team=state.possession,
+                next_possession=opponent(state), next_yardline_100=75,
+                elapsed_seconds=0, next_phase="scrimmage",
+            )
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=state.seconds_remaining, next_phase="period_end",
+            next_down=1, next_distance=min(10, state.yardline_100),
+        )
+
+    result = loop.run("HOME", "AWAY", 2026, resolver)
+    assert result.final_state.game_over
+    assert result.final_state.period == 4
+    assert sorted([result.final_state.home_score, result.final_state.away_score]) == [0, 7]
+    assert [step.phase_before for step in result.trace[:3]] == [
+        "scrimmage", "try", "kickoff"
+    ]
+    assert result.trace[0].event_type == "touchdown"
+    assert result.trace[1].event_type == "extra_point"
+    assert result.trace[2].event_type == "kickoff"
+
+
+def opponent(state):
+    return state.away_team if state.possession == state.home_team else state.home_team
+
+
+def test_game_loop_rejects_event_in_wrong_phase():
+    loop = EmpiricalGameLoop(_context(), max_events=5)
+
+    def resolver(state, phase, rng, context):
+        return EventResolution(
+            event_type="extra_point", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=75,
+            elapsed_seconds=0, next_phase="kickoff",
+            points_awarded=1, scoring_team=state.possession,
+        )
+
+    with pytest.raises(GameLoopError, match="not valid in phase"):
+        loop.run("HOME", "AWAY", 1, resolver)
+
+
+def test_game_loop_fails_closed_when_resolver_never_ends_game():
+    loop = EmpiricalGameLoop(_context(), max_events=2)
+
+    def resolver(state, phase, rng, context):
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=0, next_phase="scrimmage",
+            next_down=state.down, next_distance=state.distance,
+        )
+
+    with pytest.raises(GameLoopError, match="max_events=2"):
+        loop.run("HOME", "AWAY", 1, resolver)
+
+
+def test_game_loop_does_not_silently_assume_overtime():
+    loop = EmpiricalGameLoop(_context(), max_events=10)
+
+    def resolver(state, phase, rng, context):
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=state.seconds_remaining, next_phase="period_end",
+            next_down=1, next_distance=min(10, state.yardline_100),
+        )
+
+    with pytest.raises(GameStateError, match="overtime policy"):
+        loop.run("HOME", "AWAY", 1, resolver)
