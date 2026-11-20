@@ -86,7 +86,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     )
     assert isinstance(bundle.context, _FakeContext)
     assert isinstance(bundle.outcome_index, _FakeIndex)
-    assert bundle.outcome_index.args[0] is scrimmage
+    pd.testing.assert_frame_equal(bundle.outcome_index.args[0], scrimmage)
     assert isinstance(bundle.turnover_index, _FakeIndex)
     assert isinstance(bundle.kickoff_index, _FakeIndex)
     assert isinstance(bundle.special_index, _FakeIndex)
