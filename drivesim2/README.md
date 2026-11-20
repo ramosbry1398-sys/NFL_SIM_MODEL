@@ -78,6 +78,10 @@ The new research-only game-model components are:
   row in that historical game. It uses the observed next offense and
   offense-relative field position, skips return touchdowns, and fails closed
   for missing or contradictory continuations.
+- `empirical_game_factory.py` / `test_empirical_game_factory.py`: assembles
+  the pregame context, pass/run outcome index, turnover continuation index,
+  special-event sampler, player statline resolver, phase resolver, and shared
+  game loop under one consistent recency/cutoff configuration.
 
 The phase-aware loop and ordinary scrimmage adapter are now connected by a
 stable transition contract, but the adapter is not yet wired to the existing
