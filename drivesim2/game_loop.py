@@ -95,6 +95,7 @@ class EmpiricalGameLoop:
             home_team, away_team, rng
         )
         phase = "scrimmage"
+        pending_phase: str | None = None
         trace: list[GameStep] = []
 
         for event_index in range(self.max_events):
@@ -106,7 +107,8 @@ class EmpiricalGameLoop:
                         opening_audit=opening_audit,
                         trace=tuple(trace),
                     )
-                phase = "scrimmage"
+                phase = pending_phase or "scrimmage"
+                pending_phase = None
                 continue
 
             if phase == "game_over":
@@ -146,6 +148,22 @@ class EmpiricalGameLoop:
                 home_score=state.home_score,
                 away_score=state.away_score,
             ))
+            if state.seconds_remaining == 0 and phase_after in {
+                "scrimmage", "kickoff", "free_kick"
+            }:
+                pending_phase = phase_after
+                phase_after = "period_end"
+                trace[-1] = GameStep(
+                    event_index=event_index,
+                    phase_before=phase,
+                    event_type=transition.event_type,
+                    phase_after=phase_after,
+                    period=state.period,
+                    seconds_remaining=state.seconds_remaining,
+                    possession=state.possession,
+                    home_score=state.home_score,
+                    away_score=state.away_score,
+                )
             phase = phase_after
             if state.game_over:
                 return GameSimulationResult(
