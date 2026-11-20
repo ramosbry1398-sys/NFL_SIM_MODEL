@@ -519,12 +519,17 @@ def _update_down_state(
     turnover: bool,
     touchdown: bool,
 ) -> None:
+    if type(yards) is not int:
+        raise SimulationDataError("simulated yards must be an integer")
     if turnover or touchdown:
         state.update(down=1, distance=10, yardline_100=75)
         return
     state["yardline_100"] = int(np.clip(state["yardline_100"] - yards, 1, 99))
     if yards >= state["distance"]:
-        state.update(down=1, distance=10)
+        state.update(
+            down=1,
+            distance=min(10, state["yardline_100"]),
+        )
     else:
         state["down"] += 1
         state["distance"] = max(1, state["distance"] - yards)
@@ -707,10 +712,12 @@ class _EmpiricalOutcomeIndex:
             pools.append((label, indices))
             if len(indices) >= self.config.min_outcome_pool:
                 return self._draw(indices, rng), label, int(len(indices))
-        if not pools:
-            raise SimulationDataError(f"No empirical outcome rows for {team} {action}")
-        label, indices = max(pools, key=lambda item: len(item[1]))
-        return self._draw(indices, rng), f"{label}_low_support", int(len(indices))
+        support = {label: int(len(indices)) for label, indices in pools}
+        raise SimulationDataError(
+            f"No empirical outcome pool meets min_outcome_pool={self.config.min_outcome_pool} "
+            f"for {team} vs {defense}, action={action}, "
+            f"situation={down_b}/{dist_b}/{field_b}; available={support}"
+        )
 
 
 class _TeamPlayVolumeIndex:
