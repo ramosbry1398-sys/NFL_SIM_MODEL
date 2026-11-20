@@ -13,8 +13,10 @@ import pandas as pd
 
 try:
     from special_event_sampler import EmpiricalEventSampler, EventSamplerError
+    from drive_decision_index import _classify
 except ImportError:
     from .special_event_sampler import EmpiricalEventSampler, EventSamplerError
+    from .drive_decision_index import _classify
 
 
 _FIELDS = (
@@ -57,6 +59,92 @@ def _nonnull_count(frame: pd.DataFrame, field: str) -> int:
     return int(frame[field].notna().sum()) if field in frame else 0
 
 
+def _next_live_scrimmage_sequence(
+    raw_pbp: pd.DataFrame,
+    selected_rows: pd.DataFrame,
+) -> pd.DataFrame:
+    frame = raw_pbp.copy()
+    frame["_sequence_play_id"] = pd.to_numeric(frame["play_id"], errors="coerce")
+    frame["_sequence_action"] = _classify(frame)
+    live = frame.loc[
+        frame["_sequence_action"].isin(["pass", "run"])
+        & frame["_sequence_play_id"].notna()
+    ].sort_values(["game_id", "_sequence_play_id"], kind="stable")
+    groups = {
+        game_id: group.reset_index(drop=True)
+        for game_id, group in live.groupby("game_id", sort=False)
+    }
+
+    rows = []
+    for pool_id, event in selected_rows.reset_index(drop=True).iterrows():
+        base = {
+            "_audit_pool_row_id": pool_id,
+            "next_live_play_status": None,
+            "next_live_play_id": pd.NA,
+            "next_posteam": pd.NA,
+            "next_yardline_100": pd.NA,
+            "next_qtr": pd.NA,
+            "next_game_seconds_remaining": pd.NA,
+            "next_posteam_matches_posteam": False,
+            "next_posteam_matches_defteam": False,
+            "next_posteam_matches_return_team": False,
+            "next_possession_relation": "other_or_missing",
+        }
+        return_td = pd.to_numeric(
+            pd.Series([event.get("return_touchdown")]), errors="coerce"
+        ).eq(1).fillna(False).iloc[0]
+        if return_td:
+            base["next_live_play_status"] = "skipped_return_touchdown"
+            rows.append(base)
+            continue
+        event_play_id = pd.to_numeric(
+            pd.Series([event.get("play_id")]), errors="coerce"
+        ).iloc[0]
+        game_id = event.get("game_id")
+        if pd.isna(event_play_id) or pd.isna(game_id):
+            base["next_live_play_status"] = "missing_sequence_key"
+            rows.append(base)
+            continue
+        group = groups.get(game_id)
+        if group is None:
+            base["next_live_play_status"] = "no_later_live_scrimmage"
+            rows.append(base)
+            continue
+        ids = group["_sequence_play_id"].to_numpy(dtype=float)
+        position = int(ids.searchsorted(float(event_play_id), side="right"))
+        if position >= len(group):
+            base["next_live_play_status"] = "no_later_live_scrimmage"
+            rows.append(base)
+            continue
+        next_row = group.iloc[position]
+        next_team = next_row.get("posteam")
+        matches_posteam = pd.notna(next_team) and str(next_team) == str(event.get("posteam"))
+        matches_defteam = pd.notna(next_team) and str(next_team) == str(event.get("defteam"))
+        matches_return = pd.notna(next_team) and str(next_team) == str(event.get("return_team"))
+        matched = [
+            name for name, value in (
+                ("posteam", matches_posteam),
+                ("defteam", matches_defteam),
+                ("return_team", matches_return),
+            ) if value
+        ]
+        relation = "_and_".join(matched) if matched else "other_or_missing"
+        base.update({
+            "next_live_play_status": "found",
+            "next_live_play_id": next_row.get("play_id", pd.NA),
+            "next_posteam": next_team,
+            "next_yardline_100": next_row.get("yardline_100", pd.NA),
+            "next_qtr": next_row.get("qtr", pd.NA),
+            "next_game_seconds_remaining": next_row.get("game_seconds_remaining", pd.NA),
+            "next_posteam_matches_posteam": bool(matches_posteam),
+            "next_posteam_matches_defteam": bool(matches_defteam),
+            "next_posteam_matches_return_team": bool(matches_return),
+            "next_possession_relation": relation,
+        })
+        rows.append(base)
+    return pd.DataFrame(rows)
+
+
 def audit_kickoff_transition_pools(
     raw_pbp: pd.DataFrame,
     target_games: pd.DataFrame,
@@ -82,7 +170,7 @@ def audit_kickoff_transition_pools(
         raise KickoffAuditError("expected exactly 50 unique frozen target games")
 
     required_raw = {
-        "season", "week", "game_date", "play_type", "posteam",
+        "game_id", "play_id", "season", "week", "game_date", "play_type", "posteam",
         "kickoff_attempt", "kick_distance",
     }
     missing_raw = required_raw - set(raw_pbp.columns)
@@ -162,6 +250,13 @@ def audit_kickoff_transition_pools(
         pd.concat(pooled_rows, ignore_index=True, sort=False)
         if pooled_rows else pd.DataFrame(columns=list(compact.columns))
     )
+    all_rows = all_rows.reset_index(drop=True).copy()
+    all_rows["_audit_pool_row_id"] = range(len(all_rows))
+    sequence = _next_live_scrimmage_sequence(compact, all_rows)
+    all_rows = all_rows.merge(
+        sequence, on="_audit_pool_row_id", how="left", validate="one_to_one"
+    )
+
     field_report: dict[str, Any] = {}
     for field in _FIELDS:
         if field not in all_rows:
@@ -248,6 +343,30 @@ def audit_kickoff_transition_pools(
             all_rows.get(ret_yards_col, pd.Series(index=all_rows.index, dtype=float)),
             errors="coerce",
         )
+        relationships["next_live_scrimmage"] = {
+            "status_counts": {
+                str(k): int(v)
+                for k, v in all_rows["next_live_play_status"].value_counts(dropna=False).items()
+            },
+            "possession_relation_counts": {
+                str(k): int(v)
+                for k, v in all_rows["next_possession_relation"].value_counts(dropna=False).items()
+            },
+            "next_posteam_matches_posteam": _count(
+                all_rows["next_posteam_matches_posteam"]
+            ),
+            "next_posteam_matches_defteam": _count(
+                all_rows["next_posteam_matches_defteam"]
+            ),
+            "next_posteam_matches_return_team": _count(
+                all_rows["next_posteam_matches_return_team"]
+            ),
+            "next_yardline_100_numeric": {
+                "min": float(pd.to_numeric(all_rows["next_yardline_100"], errors="coerce").min()),
+                "median": float(pd.to_numeric(all_rows["next_yardline_100"], errors="coerce").median()),
+                "max": float(pd.to_numeric(all_rows["next_yardline_100"], errors="coerce").max()),
+            } if pd.to_numeric(all_rows["next_yardline_100"], errors="coerce").notna().any() else None,
+        }
         relationships["kickoff_terminal_flags"] = {
             "kickoff_touchback_rows": _count(tb),
             "generic_touchback_rows": _count(generic_tb),
@@ -284,6 +403,7 @@ def audit_kickoff_transition_pools(
         "selected_pool_field_report": field_report,
         "row_relationship_checks": relationships,
         "example_rows": examples,
+        "next_live_scrimmage": sequence,
         "target_checks": checks,
         "execution_gate": "blocked_pending_kickoff_source_semantics_and_rules_resolution",
         "semantic_approval": False,
@@ -291,7 +411,8 @@ def audit_kickoff_transition_pools(
             "The sampler keys kickoff rows by posteam; this audit only reports how posteam, defteam, and return_team relate.",
             "kickoff_return_yards and return_yards are compared, not assumed interchangeable.",
             "kickoff_touchback and touchback are compared, not assumed interchangeable.",
-            "No next possession, next spot, clock cost, or return attribution is inferred.",
+            "The first later live scrimmage row is reported as an observed sequence diagnostic; it is not treated as a rule-based possession or spot resolver.",
+            "Return-touchdown rows are skipped because a try and subsequent kickoff intervene before the next live scrimmage play.",
             "Selected pools overlap across target games; aggregate rows are diagnostic and not independent observations.",
         ],
     }
