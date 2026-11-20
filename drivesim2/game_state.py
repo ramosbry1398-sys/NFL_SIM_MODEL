@@ -31,6 +31,19 @@ class GameState:
     game_over: bool = False
 
     def __post_init__(self) -> None:
+        integer_fields = (
+            "period", "seconds_remaining", "home_score", "away_score",
+            "down", "distance", "yardline_100", "drive_id", "plays_in_drive",
+        )
+        for field_name in integer_fields:
+            if type(getattr(self, field_name)) is not int:
+                raise GameStateError(f"{field_name} must be an integer")
+        if type(self.game_over) is not bool:
+            raise GameStateError("game_over must be a boolean")
+        if not isinstance(self.home_team, str) or not isinstance(self.away_team, str):
+            raise GameStateError("home_team and away_team must be strings")
+        if not isinstance(self.possession, str):
+            raise GameStateError("possession must be a string")
         if not self.home_team or not self.away_team or self.home_team == self.away_team:
             raise GameStateError("home_team and away_team must be distinct non-empty values")
         if self.possession not in (self.home_team, self.away_team):
@@ -146,7 +159,7 @@ def award_points(state: GameState, scoring_team: str, points: int) -> GameState:
         raise GameStateError("cannot score after game_over")
     if scoring_team not in (state.home_team, state.away_team):
         raise GameStateError("scoring_team must be one of the two game teams")
-    if points not in (1, 2, 3, 6):
+    if type(points) is not int or points not in (1, 2, 3, 6):
         raise GameStateError("points must represent one scoring event: 1, 2, 3, or 6")
     if scoring_team == state.home_team:
         return replace(state, home_score=state.home_score + points)
