@@ -111,11 +111,13 @@ def test_compound_interception_fumble_fails_closed():
         )
 
 
-def test_run_without_credited_rusher_fails_closed():
-    with pytest.raises(ScrimmageOutcomeError, match="credited rushing attempt"):
-        resolve_scrimmage_outcome(
-            _state(), _row(rush_attempt=0, rusher_player_id=None), "run", 5
-        )
+@pytest.mark.parametrize("changes", [
+    {"rush_attempt": 0, "rusher_player_id": "RB1"},
+    {"rush_attempt": 1, "rusher_player_id": None},
+])
+def test_run_without_explicit_attempt_and_rusher_fails_closed(changes):
+    with pytest.raises(ScrimmageOutcomeError, match="explicitly credited"):
+        resolve_scrimmage_outcome(_state(), _row(**changes), "run", 5)
 
 
 def test_scrimmage_adapter_rejects_noninteger_yardage():
