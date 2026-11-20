@@ -282,9 +282,12 @@ def _make_profiles(
         recent_pbp["_rusher"] = recent_pbp.get("rusher_player_id", pd.Series(index=recent_pbp.index, dtype="string")).astype("string")
         recent_pbp["_receiver"] = recent_pbp.get("receiver_player_id", pd.Series(index=recent_pbp.index, dtype="string")).astype("string")
         recent_pbp["_pw"] = np.power(config.recency_decay, recent_pbp["_age"].to_numpy(dtype=float))
+        pass_attempt_or_sack = (
+            pd.to_numeric(recent_pbp["pass_attempt"], errors="coerce").fillna(0).eq(1)
+            | pd.to_numeric(recent_pbp["sack"], errors="coerce").fillna(0).eq(1)
+        )
         pass_counts = recent_pbp.loc[
-            recent_pbp["action"].eq("pass")
-            & pd.to_numeric(recent_pbp["pass_attempt"], errors="coerce").fillna(0).eq(1)
+            recent_pbp["action"].eq("pass") & pass_attempt_or_sack
         ].groupby(["posteam", "_passer"])["_pw"].sum()
         rush_counts = recent_pbp.loc[
             recent_pbp["action"].eq("run")
