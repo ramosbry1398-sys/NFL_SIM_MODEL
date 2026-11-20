@@ -511,6 +511,8 @@ def test_compound_interception_and_fumble_outcome_fails_closed():
     pbp.loc[pass_rows, "interception"] = 1
     pbp.loc[pass_rows, "fumble_lost"] = 1
     pbp.loc[pass_rows, "complete_pass"] = 0
+    situation = situation.loc[situation["action"].eq("pass")].copy()
+    weekly = weekly.loc[weekly["action"].eq("pass")].copy()
     with pytest.raises(SimulationDataError, match="compound interception/fumble"):
         simulate_matchup(
             "HOME", "AWAY", 2025, 11, "2025-11-15",
