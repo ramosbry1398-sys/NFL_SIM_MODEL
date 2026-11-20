@@ -86,10 +86,11 @@ The new research-only game-model components are:
   row in that historical game. It uses the observed next offense and
   offense-relative field position, skips return touchdowns, and fails closed
   for missing or contradictory continuations.
-- `empirical_game_factory.py` / `test_empirical_game_factory.py`: assembles
-  the pregame context, pass/run outcome index, turnover/kickoff/special-event continuation indexes,
-  special-event sampler, player statline resolver, phase resolver, and shared
-  game loop under one consistent recency/cutoff configuration.
+- `empirical_game_factory.py` / `test_empirical_game_factory.py`: builds
+  player profiles and QB/RB/receiver position priors from pregame tables, then
+  assembles the pregame context, outcome/transition indexes, special-event
+  sampler, player statline resolver, phase resolver, and shared game loop
+  under one consistent recency/cutoff configuration.
 
 The shared game path now connects opening possession/field position, drive
 and try decisions, empirical play-clock sampling, pass/run outcomes, player
