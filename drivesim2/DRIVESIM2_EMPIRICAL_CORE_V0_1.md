@@ -125,11 +125,11 @@ into the empirical player-statline loop:
 - `game_loop.py` runs the common `GameState` through explicit scrimmage,
   try, kickoff, free-kick, period-end, and game-over phases. Its resolver
   callback must return fully normalized event transitions.
-- `scrimmage_outcome_adapter.py` converts sampled pass/run rows into ordinary
-  scrimmage, offensive touchdown, or turnover-on-downs transitions. It refuses
-  interceptions, lost fumbles, safeties, and unattributed touchdowns until
-  sequence-level possession and field-position semantics are resolved. It is
-  not yet wired to the existing player-statline sampler.
+- `scrimmage_outcome_adapter.py` converts ordinary sampled pass/run rows
+  into scrimmage, offensive touchdown, and turnover-on-downs transitions.
+  Interceptions and lost fumbles are resolved separately by paired historical
+  next-live-play transitions; safeties and defensive return touchdowns remain
+  blocked.
 - `try_decision_index.py` models extra-point versus two-point choice by team
   and period; `try_outcome_adapter.py` converts the sampled conversion result
   into points and the pending kickoff phase.
@@ -151,18 +151,19 @@ into the empirical player-statline loop:
   observed next offense and offense-relative field position rather than
   reconstructing return rules. Return touchdowns and unpaired rows are blocked.
 - `empirical_game_factory.py` assembles the cutoff-consistent game context,
-  empirical outcome indexes, special-event sampler, scrimmage/phase resolvers,
-  and shared game loop into one reusable matchup bundle. It preserves all
-  support gates; it does not claim unsupported kick phases are executable.
+  pass/run outcome index, turnover/kickoff/special continuation indexes,
+  special-event sampler, scrimmage/phase resolvers, and shared game loop into
+  one reusable matchup bundle. Successful runs return player statlines, game
+  trace, sampled rows, and source/support audits.
 
-The historical special-event sampler does not itself provide all of those
-resolved values. In particular, kick distance and return yards are not
-silently converted into a receiving spot; fumble recovery yards and return
-yards remain distinct; and penalty accept/decline/offsetting/enforcement is
-not inferred. The transition layer is therefore a contract and state-update
-primitive, not approval to execute raw sampled events. Event execution remains
-blocked until source-field semantics and rules resolution are independently
-validated against the frozen target-game audits.
+The historical special-event sampler does not itself provide all resolved
+values. The new transition indexes pair sampled event rows with the next live
+scrimmage row from the same historical game, using observed next possession
+and offense-relative spot instead of converting kick distance or return yards
+into a guessed spot. Return touchdowns, safeties/free kicks, penalty
+enforcement, and overtime remain unsupported. The indexes are unit-tested on
+synthetic sequences but still require an archive-wide audit against the frozen
+raw PBP before their empirical transition rates are considered validated.
 
 ## Deliberate v0.1 simplifications
 
@@ -170,11 +171,14 @@ validated against the frozen target-game audits.
 - Down/distance/field state is tracked approximately to condition subsequent
   play calls; turnovers, touchdowns, and failed fourth downs reset the
   simplified team-side drive state.
-- The two teams' drives are simulated independently. There is no coupled
-  score/clock game script yet.
-- Special teams, PAT/two-point attempts, penalty enforcement, and defensive
-  return statlines are outside this first statline core.
-- This is a statline simulation layer, not a claim of complete game replay.
+- The original v0.1.3 statline-only core still simulates the two teams'
+  scrimmage distributions independently. The newer shared-state game path
+  couples possession, score, clock, tries, kickoffs, punts, and field goals,
+  but does not yet add score-conditioned playcalling or overtime.
+- Punter, kicker, and returner statlines, return touchdowns, safeties/free
+  kicks, and penalty enforcement remain outside the connected path.
+- This is a research game-simulation path, not yet a calibrated or complete
+  NFL game replay model.
 
 ## Immediate validation sequence
 
@@ -204,7 +208,7 @@ validated against the frozen target-game audits.
 - `try_decision_index.py` and `test_try_decision_index.py`: empirical conversion choice
 - `try_outcome_adapter.py` and `test_try_outcome_adapter.py`: conversion scoring transition
 - `empirical_scrimmage_resolver.py` and `test_empirical_scrimmage_resolver.py`: integrated pass/run game-state and player-statline resolution
-- `empirical_phase_resolver.py` and `test_empirical_phase_resolver.py`: composite scrimmage/try phase routing
+- `empirical_phase_resolver.py` and `test_empirical_phase_resolver.py`: composite scrimmage/try/kickoff phase routing
 - `turnover_transition_index.py` and `test_turnover_transition_index.py`: observed next-live-play turnover continuation
 - `empirical_game_factory.py` and `test_empirical_game_factory.py`: matchup bundle wiring
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
