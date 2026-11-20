@@ -99,6 +99,7 @@ class EmpiricalKickoffTransitionIndex:
             "return_touchdowns_blocked": 0,
             "missing_next_live_play": 0,
             "invalid_next_spot": 0,
+            "unexpected_next_possession": 0,
         }
         for event in kickoffs.to_dict("records"):
             key = (str(event["game_id"]), str(float(event["_play_id_num"])))
@@ -129,6 +130,11 @@ class EmpiricalKickoffTransitionIndex:
                 continue
             self.transitions[key] = {
                 "status": "paired",
+                "kickoff_play_id": int(event["_play_id_num"]),
+                "next_live_play_id": int(nxt["_play_id_num"]),
+                "kickoff_posteam": None if pd.isna(event.get("posteam")) else str(event.get("posteam")),
+                "kickoff_defteam": None if pd.isna(event.get("defteam")) else str(event.get("defteam")),
+                "kickoff_return_team": None if pd.isna(event.get("return_team")) else str(event.get("return_team")),
                 "next_possession": str(nxt["posteam"]),
                 "next_yardline_100": int(spot),
                 "kickoff_qtr": pd.to_numeric(
@@ -144,6 +150,8 @@ class EmpiricalKickoffTransitionIndex:
                     pd.Series([nxt.get("game_seconds_remaining")]), errors="coerce"
                 ).iloc[0],
             }
+            if str(nxt["posteam"]) == str(event.get("posteam")):
+                self.audit["unexpected_next_possession"] += 1
             self.audit["paired"] += 1
 
     def resolve(self, state: GameState, row: Any) -> EventResolution:
@@ -165,7 +173,15 @@ class EmpiricalKickoffTransitionIndex:
         )
         if transition["next_possession"] != expected_receiving_team:
             raise KickoffTransitionError(
-                "observed next possession is not the opponent of the kicking team"
+                (
+                    "observed next possession is not the opponent of the kicking team; "
+                    f"sampled_game_id={game_id!r}, kickoff_play_id={transition.get('kickoff_play_id')!r}, "
+                    f"next_live_play_id={transition.get('next_live_play_id')!r}, "
+                    f"kickoff_posteam={transition.get('kickoff_posteam')!r}, "
+                    f"kickoff_defteam={transition.get('kickoff_defteam')!r}, "
+                    f"kickoff_return_team={transition.get('kickoff_return_team')!r}, "
+                    f"observed_next_possession={transition.get('next_possession')!r}"
+                )
             )
         kick_qtr = transition["kickoff_qtr"]
         next_qtr = transition["next_qtr"]
