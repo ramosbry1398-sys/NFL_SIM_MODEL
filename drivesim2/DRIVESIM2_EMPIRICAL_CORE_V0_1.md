@@ -124,8 +124,12 @@ into the empirical player-statline loop:
   interface.
 - `game_loop.py` runs the common `GameState` through explicit scrimmage,
   try, kickoff, free-kick, period-end, and game-over phases. Its resolver
-  callback must return fully normalized event transitions; the loop does not
-  infer raw PBP semantics or yet call the existing player-statline sampler.
+  callback must return fully normalized event transitions.
+- `scrimmage_outcome_adapter.py` converts sampled pass/run rows into ordinary
+  scrimmage, offensive touchdown, or turnover-on-downs transitions. It refuses
+  interceptions, lost fumbles, safeties, and unattributed touchdowns until
+  sequence-level possession and field-position semantics are resolved. It is
+  not yet wired to the existing player-statline sampler.
 
 The historical special-event sampler does not itself provide all of those
 resolved values. In particular, kick distance and return yards are not
@@ -172,6 +176,7 @@ validated against the frozen target-game audits.
 - `opening_drive_index.py` and `test_opening_drive_index.py`: empirical first-possession and opening field-position initializer
 - `game_model_context.py` and `test_game_model_context.py`: shared opening/decision/clock context
 - `game_loop.py` and `test_game_loop.py`: phase-aware shared game loop
+- `scrimmage_outcome_adapter.py` and `test_scrimmage_outcome_adapter.py`: normalized pass/run state transitions
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
