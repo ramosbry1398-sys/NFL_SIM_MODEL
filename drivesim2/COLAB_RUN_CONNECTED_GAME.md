@@ -7,9 +7,10 @@ touchdowns, safeties/free kicks, and overtime.
 
 ## Run one cell after reconnecting Drive
 
-The cell loads the full raw PBP file because the connected game path needs
-scrimmage, conversion, punt, field-goal, and kickoff events. Do not substitute
-`scrimmage_pbp.parquet`, which is the filtered pass/run outcome pool.
+The cell loads both full raw PBP and the enriched `scrimmage_pbp.parquet`
+outcome pool. Full raw PBP supplies the event sequence and special-team
+transitions; the enriched scrimmage pool supplies the pass/run action and
+situation buckets. Do not substitute one for the other.
 
 ```python
 from google.colab import drive, userdata
@@ -83,14 +84,16 @@ from empirical_game_factory import build_empirical_game_bundle_from_tables
 research_root = Path("/content/gdrive/MyDrive/NFL_Model/drivesim_v1_research")
 archive = research_root / "research_archive" / "2026-11-18_v1"
 raw_pbp_path = research_root / "raw_sources" / "pbp.parquet"
+scrimmage_pbp_path = archive / "scrimmage_pbp.parquet"
 player_games_path = archive / "player_games_trimmed.parquet"
 position_week_path = archive / "player_team_week_position.csv.gz"
 
-for path in (raw_pbp_path, player_games_path, position_week_path):
+for path in (raw_pbp_path, scrimmage_pbp_path, player_games_path, position_week_path):
     if not path.exists():
         raise FileNotFoundError(f"Required DriveSim source is missing: {path}")
 
 raw_pbp = pd.read_parquet(raw_pbp_path)
+scrimmage_pbp = pd.read_parquet(scrimmage_pbp_path)
 player_games = pd.read_parquet(player_games_path)
 player_team_week_position = pd.read_csv(position_week_path)
 
@@ -107,7 +110,8 @@ target = next(
 game_id, season, week, game_date, home_team, away_team = target
 
 print("FROZEN TARGET:", target)
-print("RAW PBP / PLAYER-GAME SHAPES:", raw_pbp.shape, player_games.shape)
+print("RAW / SCRIMMAGE PBP / PLAYER-GAME SHAPES:",
+      raw_pbp.shape, scrimmage_pbp.shape, player_games.shape)
 print("POSITION-WEEK SHAPE:", player_team_week_position.shape)
 
 config = SimConfig(
@@ -122,6 +126,7 @@ config = SimConfig(
 
 bundle = build_empirical_game_bundle_from_tables(
     raw_pbp=raw_pbp,
+    scrimmage_pbp=scrimmage_pbp,
     player_games=player_games,
     player_team_week_position=player_team_week_position,
     home_team=str(home_team),
