@@ -6,6 +6,7 @@ from game_loop import EmpiricalGameLoop, GameLoopError
 from game_model_context import EmpiricalGameContext, GameModelConfig
 from game_state import GameStateError
 from scrimmage_outcome_adapter import resolve_scrimmage_outcome
+from try_outcome_adapter import resolve_try_outcome
 
 from test_game_model_context import _raw_pbp
 
@@ -15,7 +16,7 @@ def _context():
         _raw_pbp(), target_season=2025, target_week=7,
         config=GameModelConfig(
             recent_weeks=6, min_opening_sample=6,
-            min_decision_sample=1, min_clock_sample=1,
+            min_decision_sample=1, min_clock_sample=1, min_try_sample=1,
         ),
     )
 
@@ -216,3 +217,49 @@ def test_game_loop_integrates_context_decision_clock_and_scrimmage_adapter():
     assert result.trace[1].event_type == "touchdown"
     assert result.trace[2].event_type == "extra_point"
     assert result.trace[3].event_type == "kickoff"
+
+
+
+def test_game_loop_integrates_empirical_try_choice_and_try_outcome():
+    loop = EmpiricalGameLoop(_context(), max_events=20)
+    touchdown_done = False
+    selected_try = []
+
+    def resolver(state, phase, rng, context):
+        nonlocal touchdown_done
+        if phase == "scrimmage" and not touchdown_done:
+            touchdown_done = True
+            return EventResolution(
+                event_type="touchdown", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=85,
+                elapsed_seconds=10, next_phase="try",
+                points_awarded=6, scoring_team=state.possession,
+            )
+        if phase == "try":
+            try_type, _, _ = context.choose_try(state, rng)
+            selected_try.append(try_type)
+            row = (
+                {"extra_point_result": "good"}
+                if try_type == "extra_point"
+                else {"two_point_conv_result": "success"}
+            )
+            return resolve_try_outcome(state, row, try_type)
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team=state.possession,
+                next_possession=opponent(state), next_yardline_100=75,
+                elapsed_seconds=0, next_phase="scrimmage",
+            )
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=state.seconds_remaining, next_phase="period_end",
+            next_down=1, next_distance=min(10, state.yardline_100),
+        )
+
+    result = loop.run("HOME", "AWAY", 44, resolver)
+    assert len(selected_try) == 1
+    assert selected_try[0] in {"extra_point", "two_point"}
+    points = max(result.final_state.home_score, result.final_state.away_score)
+    assert points == (7 if selected_try[0] == "extra_point" else 8)
+    assert result.trace[1].event_type == selected_try[0]
