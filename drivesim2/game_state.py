@@ -158,6 +158,10 @@ def advance_period(state: GameState) -> GameState:
     if state.seconds_remaining != 0:
         raise GameStateError("cannot advance period while time remains")
     if state.period == 4:
+        if state.home_score == state.away_score:
+            raise GameStateError(
+                "tied regulation requires an explicit overtime policy; overtime is not implemented"
+            )
         return replace(state, game_over=True)
     return replace(state, period=state.period + 1, seconds_remaining=900)
 
