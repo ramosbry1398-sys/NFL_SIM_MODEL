@@ -133,6 +133,12 @@ into the empirical player-statline loop:
 - `try_decision_index.py` models extra-point versus two-point choice by team
   and period; `try_outcome_adapter.py` converts the sampled conversion result
   into points and the pending kickoff phase.
+- `empirical_scrimmage_resolver.py` consumes the shared decision, player-role,
+  empirical outcome, and play-clock indexes, then calls the normalized
+  scrimmage adapter. It accumulates passing/rushing/receiving player statlines
+  with passing yards equal to receiving yards and passing TDs equal to
+  receiving TDs. It records the selected backoff tier and support count.
+  Punt/field-goal decisions and turnover events still fail closed.
 
 The historical special-event sampler does not itself provide all of those
 resolved values. In particular, kick distance and return yards are not
@@ -182,6 +188,7 @@ validated against the frozen target-game audits.
 - `scrimmage_outcome_adapter.py` and `test_scrimmage_outcome_adapter.py`: normalized pass/run state transitions
 - `try_decision_index.py` and `test_try_decision_index.py`: empirical conversion choice
 - `try_outcome_adapter.py` and `test_try_outcome_adapter.py`: conversion scoring transition
+- `empirical_scrimmage_resolver.py` and `test_empirical_scrimmage_resolver.py`: integrated pass/run game-state and player-statline resolution
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
