@@ -121,3 +121,15 @@ def test_run_without_credited_rusher_fails_closed():
 def test_scrimmage_adapter_rejects_noninteger_yardage():
     with pytest.raises(ScrimmageOutcomeError, match="finite integer"):
         resolve_scrimmage_outcome(_state(), _row(yards_gained=2.5), "run", 5)
+
+
+
+def test_offensive_touchdown_flag_must_match_play_type():
+    with pytest.raises(ScrimmageOutcomeError, match="rushing play cannot carry"):
+        resolve_scrimmage_outcome(
+            _state(), _row(pass_touchdown=1), "run", 5
+        )
+    with pytest.raises(ScrimmageOutcomeError, match="passing play cannot carry"):
+        resolve_scrimmage_outcome(
+            _state(), _row(rush_touchdown=1), "pass", 5
+        )
