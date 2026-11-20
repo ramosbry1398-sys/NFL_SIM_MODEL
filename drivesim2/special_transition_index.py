@@ -148,7 +148,7 @@ class EmpiricalSpecialTransitionIndex:
                 next_team = str(nxt.get("posteam"))
                 kicking_team = str(event.get("posteam"))
                 defending_team = str(event.get("defteam"))
-                same_team_punt_recovery = (
+                punt_blocked_recovery = (
                     event_type == "punt"
                     and next_team == kicking_team
                     and pd.to_numeric(
@@ -156,7 +156,16 @@ class EmpiricalSpecialTransitionIndex:
                         errors="coerce",
                     ).fillna(0).eq(1).iloc[0]
                 )
-                if next_team != defending_team and not same_team_punt_recovery:
+                field_goal_blocked_recovery = (
+                    event_type == "field_goal"
+                    and next_team == kicking_team
+                    and str(event.get("field_goal_result")).strip().lower()
+                    == "blocked"
+                )
+                same_team_recovery = (
+                    punt_blocked_recovery or field_goal_blocked_recovery
+                )
+                if next_team != defending_team and not same_team_recovery:
                     self.transitions[key] = {
                         "status": "unexpected_next_possession",
                         "next_posteam": next_team,
@@ -180,7 +189,7 @@ class EmpiricalSpecialTransitionIndex:
                     "next_distance": pd.to_numeric(
                         pd.Series([nxt.get("ydstogo")]), errors="coerce"
                     ).iloc[0],
-                    "same_team_recovery": bool(same_team_punt_recovery),
+                    "same_team_recovery": bool(same_team_recovery),
                 }
                 if event_type == "punt":
                     self.audit["paired_punts"] += 1
@@ -242,7 +251,7 @@ class EmpiricalSpecialTransitionIndex:
                     "blocked punt recovery lacks observed next down and distance"
                 )
             return EventResolution(
-                event_type="punt",
+                event_type=event_type,
                 event_team=state.possession,
                 next_possession=state.possession,
                 next_yardline_100=transition["next_yardline_100"],
