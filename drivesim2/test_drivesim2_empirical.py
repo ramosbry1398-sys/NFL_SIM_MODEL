@@ -638,3 +638,50 @@ def test_outcome_sampler_fails_when_every_backoff_pool_is_below_minimum():
             "UNKNOWN_OFFENSE", "UNKNOWN_DEFENSE", "pass",
             1, 10, 50, None, np.random.default_rng(11),
         )
+
+
+
+def test_outcome_sampler_excludes_unattributed_goal_line_crossings():
+    pbp, _, _, _, _ = _fixtures()
+    run_row = pbp.loc[pbp["action"].eq("run")].iloc[[0]].copy()
+    run_row["yards_gained"] = 29
+    run_row["rushing_yards"] = 29
+    run_row["rush_touchdown"] = 0
+    run_row["touchdown"] = 0
+    run_row["game_id"] = "LONG_NON_TD"
+    td_row = run_row.copy()
+    td_row["rush_touchdown"] = 1
+    td_row["touchdown"] = 1
+    td_row["game_id"] = "EXPLICIT_TD"
+    pbp = pd.concat([pbp, run_row, td_row], ignore_index=True)
+
+    sampler = _EmpiricalOutcomeIndex(
+        _attach_week_age(pbp),
+        SimConfig(recent_weeks=8, min_player_outcomes=1000, min_outcome_pool=5),
+    )
+    for seed in range(100):
+        row, _, _ = sampler.sample(
+            "NO_TEAM_HISTORY", "NO_DEFENSE_HISTORY", "run", 1, 10, 27,
+            "UNKNOWN_RB", np.random.default_rng(seed),
+        )
+        assert int(row["yards_gained"]) < 27 or int(row["rush_touchdown"]) == 1
+        if int(row["yards_gained"]) >= 27:
+            assert row["game_id"] == "EXPLICIT_TD"
+
+
+def test_outcome_sampler_fails_closed_when_no_field_position_compatible_pool():
+    pbp, _, _, _, _ = _fixtures()
+    run_mask = pbp["action"].eq("run")
+    pbp.loc[run_mask, "yards_gained"] = 30
+    pbp.loc[run_mask, "rushing_yards"] = 30
+    pbp.loc[run_mask, "rush_touchdown"] = 0
+    pbp.loc[run_mask, "touchdown"] = 0
+    sampler = _EmpiricalOutcomeIndex(
+        _attach_week_age(pbp),
+        SimConfig(recent_weeks=8, min_player_outcomes=1000, min_outcome_pool=5),
+    )
+    with pytest.raises(SimulationDataError, match="No empirical outcome pool"):
+        sampler.sample(
+            "NO_TEAM_HISTORY", "NO_DEFENSE_HISTORY", "run", 1, 10, 27,
+            "UNKNOWN_RB", np.random.default_rng(101),
+        )
