@@ -64,6 +64,9 @@ def test_empirical_resolver_connects_decision_player_outcome_clock_and_adapter()
     assert resolver.audit[0].clock_n == 100
     assert resolver.audit[0].elapsed_seconds == 7
     assert resolver.sampled_rows[0]["row"]["yards_gained"] == 5
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["RB1", "carries"] == 1
+    assert stat.loc["RB1", "rushing_yards"] == 5
 
 
 def test_empirical_resolver_fails_closed_on_special_team_decision():
@@ -88,3 +91,43 @@ def test_empirical_resolver_rejects_non_scrimmage_phase():
     )
     with pytest.raises(EmpiricalResolverError, match="cannot handle phase"):
         resolver(_state(), "kickoff", np.random.default_rng(1), _Context())
+
+
+
+def test_empirical_resolver_accumulates_coherent_pass_and_receiver_statlines():
+    class PassContext(_Context):
+        def choose_decision(self, state, rng):
+            return "pass", "team_situation_recent", 50
+
+    row = pd.Series({
+        "yards_gained": 12, "receiving_yards": 12,
+        "pass_attempt": 1, "complete_pass": 1, "sack": 0,
+        "receiver_player_id": "HIST_REC", "pass_touchdown": 1,
+        "rush_touchdown": 0, "touchdown": 1,
+        "interception": 0, "fumble_lost": 0,
+    })
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "QB1", "position": "QB",
+         "passer_plays_w": 10, "passing_yards_w": 100},
+        {"team": "HOME", "player_id": "WR1", "position": "WR",
+         "targets_pbp_w": 20, "targets_w": 20, "receptions_w": 10,
+         "receiving_yards_w": 100},
+        {"team": "AWAY", "player_id": "QB2", "position": "QB",
+         "passer_plays_w": 10, "passing_yards_w": 100},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        PassContext(), _OutcomeIndex(row), profiles,
+        {"HOME": {"REC": {"WR": 1.0}}},
+        simulation_id=7,
+    )
+    result = resolver(_state(), "scrimmage", np.random.default_rng(12), PassContext())
+    assert result.event_type == "touchdown"
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["QB1", "pass_attempts"] == 1
+    assert stat.loc["QB1", "completions"] == 1
+    assert stat.loc["QB1", "passing_tds"] == 1
+    assert stat.loc["WR1", "targets"] == 1
+    assert stat.loc["WR1", "receptions"] == 1
+    assert stat.loc["WR1", "receiving_tds"] == 1
+    assert stat.loc["QB1", "passing_yards"] == stat.loc["WR1", "receiving_yards"]
+    assert stat.loc["QB1", "simulation_id"] == 7
