@@ -37,7 +37,7 @@ def _raw():
                     "kickoff_out_of_bounds": 0,
                     "kickoff_downed": 0,
                     "kickoff_fair_catch": 0,
-                    "return_touchdown": 0,
+                    "return_touchdown": int(i == 2),
                     "game_seconds_remaining": 1800,
                     "qtr": 2,
                 })
@@ -156,6 +156,7 @@ def test_kickoff_audit_compares_next_live_offense_and_field_position():
     assert sequence["next_posteam_matches_posteam"] > 0
     assert sequence["next_posteam_matches_return_team"] > 0
     assert sequence["next_posteam_matches_defteam"] == 0
+    assert sequence["status_counts"]["skipped_return_touchdown"] > 0
     assert sequence["next_yardline_100_numeric"]["min"] == 65
     assert sequence["next_yardline_100_numeric"]["max"] == 75
     assert report["semantic_approval"] is False
