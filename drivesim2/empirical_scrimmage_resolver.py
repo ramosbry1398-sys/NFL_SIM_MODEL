@@ -103,6 +103,20 @@ class EmpiricalScrimmageResolver:
             for _, row in self.player_profiles.iterrows()
         }
 
+    def reset(self, simulation_id: int | None = None) -> None:
+        """Clear per-game outputs and optionally assign a new simulation ID."""
+        if simulation_id is not None:
+            if type(simulation_id) is not int or simulation_id < 0:
+                raise ValueError("simulation_id must be a non-negative integer")
+            self.simulation_id = simulation_id
+        self.audit.clear()
+        self.special_audit.clear()
+        self.sampled_rows.clear()
+        self._stats = {
+            str(row["player_id"]): _new_player_stats(row, self.simulation_id)
+            for _, row in self.player_profiles.iterrows()
+        }
+
     @property
     def statlines(self) -> pd.DataFrame:
         """Current offensive player statlines, including zero-volume profiles."""
