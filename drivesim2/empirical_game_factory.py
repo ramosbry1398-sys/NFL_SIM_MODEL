@@ -125,6 +125,7 @@ class EmpiricalGameBundle:
 
 def build_empirical_game_bundle(
     raw_pbp: pd.DataFrame,
+    scrimmage_pbp: pd.DataFrame,
     player_profiles: pd.DataFrame,
     target_season: int,
     target_week: int,
@@ -162,9 +163,11 @@ def build_empirical_game_bundle(
     context = EmpiricalGameContext(
         raw_pbp, target_season, target_week, game_cfg
     )
-    pbp_pre = _regular_season(
-        _pregame(raw_pbp, target_season, target_week)
+    pbp_pre = _eligible_scrimmage_rows(
+        _regular_season(_pregame(scrimmage_pbp, target_season, target_week))
     )
+    if pbp_pre.empty:
+        raise ValueError("no pregame eligible scrimmage outcome rows remain")
     outcome_index = _EmpiricalOutcomeIndex(pbp_pre, sim_cfg)
     turnover_index = EmpiricalTurnoverTransitionIndex(
         raw_pbp, target_season, target_week, game_date=game_date
@@ -214,6 +217,7 @@ def build_empirical_game_bundle(
 
 def build_empirical_game_bundle_from_tables(
     raw_pbp: pd.DataFrame,
+    scrimmage_pbp: pd.DataFrame,
     player_games: pd.DataFrame,
     player_team_week_position: pd.DataFrame | None,
     home_team: str,
@@ -239,7 +243,7 @@ def build_empirical_game_bundle_from_tables(
         raise ValueError("home_team and away_team must be distinct non-empty teams")
     sim_cfg = sim_config or SimConfig()
     pbp_pre = _eligible_scrimmage_rows(
-        _regular_season(_pregame(raw_pbp, target_season, target_week))
+        _regular_season(_pregame(scrimmage_pbp, target_season, target_week))
     )
     if pbp_pre.empty:
         raise ValueError("no pregame eligible scrimmage PBP rows remain")
@@ -269,6 +273,7 @@ def build_empirical_game_bundle_from_tables(
         }
     return build_empirical_game_bundle(
         raw_pbp,
+        scrimmage_pbp,
         profiles,
         target_season,
         target_week,
