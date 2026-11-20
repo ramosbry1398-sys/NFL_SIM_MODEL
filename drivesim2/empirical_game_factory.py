@@ -10,7 +10,6 @@ try:
     from drivesim2_empirical import SimConfig, _EmpiricalOutcomeIndex, _pregame, _regular_season
     from empirical_phase_resolver import EmpiricalPhaseResolver
     from empirical_scrimmage_resolver import EmpiricalScrimmageResolver
-    from empirical_clock import EmpiricalPlayClock
     from game_loop import EmpiricalGameLoop, GameSimulationResult
     from game_model_context import EmpiricalGameContext, GameModelConfig
     from special_event_sampler import EmpiricalEventSampler
