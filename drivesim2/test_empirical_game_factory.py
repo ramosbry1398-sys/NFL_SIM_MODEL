@@ -103,3 +103,58 @@ def test_factory_rejects_inconsistent_model_recency_settings():
             sim_config=SimConfig(recent_weeks=6),
             game_config=GameModelConfig(recent_weeks=8),
         )
+
+
+
+def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeypatch):
+    raw = pd.DataFrame({"pbp": [1]})
+    player_games = pd.DataFrame({"player_games": [1]})
+    position_week = pd.DataFrame({"position_week": [1]})
+    roster = pd.DataFrame({"roster": [1]})
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "QB1", "position": "QB"},
+    ])
+    calls = {"position": []}
+    monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
+    monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
+    monkeypatch.setattr(factory, "_eligible_scrimmage_rows", lambda frame: frame)
+    monkeypatch.setattr(factory, "_make_profiles", lambda *args: profiles)
+    def fake_position_usage(table, team, season, week, metric, config):
+        calls["position"].append((team, metric))
+        return {metric: 1.0}
+    monkeypatch.setattr(factory, "_position_usage", fake_position_usage)
+    expected = {"bundle": "built"}
+    def fake_build(*args, **kwargs):
+        calls["build_args"] = (args, kwargs)
+        return expected
+    monkeypatch.setattr(factory, "build_empirical_game_bundle", fake_build)
+
+    result = factory.build_empirical_game_bundle_from_tables(
+        raw, player_games, position_week, "HOME", "AWAY", 2025, 8,
+        sim_config=SimConfig(recent_weeks=6),
+        pregame_roster=roster,
+        simulation_id=4,
+        min_event_sample=15,
+        game_date="2025-10-01",
+    )
+    assert result is expected
+    assert calls["position"] == [
+        ("HOME", "targets"), ("HOME", "carries"), ("HOME", "targets"),
+        ("AWAY", "targets"), ("AWAY", "carries"), ("AWAY", "targets"),
+    ]
+    args, kwargs = calls["build_args"]
+    assert args[0] is raw
+    assert args[1] is profiles
+    assert kwargs["simulation_id"] == 4
+    assert kwargs["min_event_sample"] == 15
+    assert kwargs["game_date"] == "2025-10-01"
+    assert kwargs["position_usage"]["HOME"]["RB"] == {"carries": 1.0}
+    assert kwargs["position_usage"]["AWAY"]["REC"] == {"targets": 1.0}
+
+
+def test_factory_from_tables_rejects_same_home_and_away_team():
+    with pytest.raises(ValueError, match="distinct non-empty teams"):
+        factory.build_empirical_game_bundle_from_tables(
+            pd.DataFrame(), pd.DataFrame(), None,
+            "HOME", "HOME", 2025, 8,
+        )
