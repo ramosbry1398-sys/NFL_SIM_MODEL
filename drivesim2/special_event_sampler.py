@@ -9,6 +9,11 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
+try:
+    from drive_decision_index import _project_pbp
+except ImportError:
+    from .drive_decision_index import _project_pbp
+
 
 class EventSamplerError(RuntimeError):
     """Raised when an event schema or empirical pool is unsupported."""
@@ -176,7 +181,18 @@ class EmpiricalEventSampler:
         missing = {"season", "week", "game_date"} - set(raw_pbp.columns)
         if missing:
             raise EventSamplerError(f"raw PBP missing cutoff columns: {sorted(missing)}")
-        frame = raw_pbp.copy()
+        needed_columns = {
+            "season", "week", "game_date", "game_id", "play_id",
+            "season_type", "play_type", "posteam", "defteam",
+            "yardline_100", "qtr", "game_seconds_remaining",
+            "return_touchdown", "down", "ydstogo", "punt_blocked",
+        }
+        for spec in _EVENT_SPECS.values():
+            needed_columns.add(spec["team_col"])
+            needed_columns.update(spec["required"])
+            needed_columns.update(spec["mask_columns"])
+            needed_columns.update(spec["outcomes"])
+        frame = _project_pbp(raw_pbp, needed_columns)
         frame["season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["week"] = pd.to_numeric(frame["week"], errors="coerce")
         week_key = frame["season"] * 100 + frame["week"]
