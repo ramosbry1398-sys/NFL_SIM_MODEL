@@ -283,11 +283,19 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     non_attempt_target["sack"] = 0
     non_attempt_target["receiver_player_id"] = "GHOST_TARGET"
 
+    conflicting_attempt_sack = pbp.loc[pbp["action"].eq("pass")].iloc[[5]].copy()
+    conflicting_attempt_sack["game_id"] = "CONFLICTING_ATTEMPT_SACK"
+    conflicting_attempt_sack["pass_attempt"] = 1
+    conflicting_attempt_sack["sack"] = 1
+    conflicting_attempt_sack["complete_pass"] = 0
+    conflicting_attempt_sack["receiver_player_id"] = None
+    conflicting_attempt_sack["receiving_yards"] = np.nan
+
     augmented = pd.concat(
         [
             pbp, invalid_run, no_play, invalid_completion,
             untargeted_incompletion, penalty_no_play, conversion_attempt,
-            non_attempt_target,
+            non_attempt_target, conflicting_attempt_sack,
         ],
         ignore_index=True,
     )
@@ -302,6 +310,10 @@ def test_outcome_pool_excludes_uncredited_runs_no_plays_and_unattributed_complet
     assert pd.to_numeric(run_rows["rushing_yards"], errors="coerce").notna().all()
 
     pass_rows = sampler.frame.loc[sampler.frame["action"].eq("pass")]
+    assert not pass_rows["game_id"].eq("CONFLICTING_ATTEMPT_SACK").any()
+    pass_rows_attempt = pass_rows["pass_attempt"].fillna(0).astype(int).eq(1)
+    pass_rows_sack = pass_rows["sack"].fillna(0).astype(int).eq(1)
+    assert not (pass_rows_attempt & pass_rows_sack).any()
     completed = pass_rows["complete_pass"].fillna(0).astype(int).eq(1)
     assert pass_rows.loc[completed, "receiver_player_id"].notna().all()
     assert not pass_rows.get("no_play", pd.Series(0, index=pass_rows.index)).fillna(0).astype(int).eq(1).any()
