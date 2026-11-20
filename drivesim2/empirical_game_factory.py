@@ -75,8 +75,14 @@ class EmpiricalGameBundle:
     special_index: EmpiricalSpecialTransitionIndex
     event_sampler: EmpiricalEventSampler
 
-    def run(self, home_team: str, away_team: str, seed: int) -> EmpiricalGameRunResult:
+    def run(
+        self, home_team: str, away_team: str, seed: int,
+        simulation_id: int | None = None,
+    ) -> EmpiricalGameRunResult:
         """Run one seeded game and return player statlines plus source audits."""
+        self.scrimmage_resolver.reset(simulation_id)
+        self.resolver.reset()
+        self.event_sampler.audit.clear()
         simulation = self.loop.run(home_team, away_team, seed, self.resolver)
         return EmpiricalGameRunResult(
             simulation=simulation,
@@ -90,6 +96,30 @@ class EmpiricalGameBundle:
             kickoff_index_audit=dict(self.kickoff_index.audit),
             special_audit=_audit_frame(self.scrimmage_resolver.special_audit),
             special_index_audit=dict(self.special_index.audit),
+        )
+
+
+
+    def run_many(
+        self,
+        home_team: str,
+        away_team: str,
+        seeds: list[int] | tuple[int, ...],
+        first_simulation_id: int = 0,
+    ) -> tuple[EmpiricalGameRunResult, ...]:
+        """Run independent seeded games while reusing the pre-indexed data."""
+        if not isinstance(seeds, (list, tuple)) or not seeds:
+            raise ValueError("seeds must be a non-empty list or tuple")
+        if any(type(seed) is not int for seed in seeds):
+            raise ValueError("every seed must be an integer")
+        if type(first_simulation_id) is not int or first_simulation_id < 0:
+            raise ValueError("first_simulation_id must be a non-negative integer")
+        return tuple(
+            self.run(
+                home_team, away_team, seed,
+                simulation_id=first_simulation_id + index,
+            )
+            for index, seed in enumerate(seeds)
         )
 
 
