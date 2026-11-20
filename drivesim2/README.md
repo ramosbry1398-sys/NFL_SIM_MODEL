@@ -90,7 +90,9 @@ The new research-only game-model components are:
   player profiles and QB/RB/receiver position priors from pregame tables, then
   assembles the pregame context, outcome/transition indexes, special-event
   sampler, player statline resolver, phase resolver, and shared game loop
-  under one consistent recency/cutoff configuration.
+  under one consistent recency/cutoff configuration. The bundle supports
+  repeatable seeded `run` and `run_many` calls while reusing pre-indexed
+  historical data and resetting per-simulation outputs.
 
 The shared game path now connects opening possession/field position, drive
 and try decisions, empirical play-clock sampling, pass/run outcomes, player
