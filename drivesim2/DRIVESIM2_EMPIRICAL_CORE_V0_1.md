@@ -139,10 +139,11 @@ into the empirical player-statline loop:
   with passing yards equal to receiving yards and passing TDs equal to
   receiving TDs. It records the selected backoff tier and support count.
   Punt/field-goal decisions and turnover events still fail closed.
-- `empirical_phase_resolver.py` routes scrimmage and conversion phases. For a
-  try, it samples the extra-point/two-point choice and corresponding historical
-  result row, then applies the normalized scoring transition. Kickoff and
-  free-kick phases still fail closed pending source-sequence validation.
+- `empirical_phase_resolver.py` routes scrimmage, conversion, and ordinary
+  kickoff phases. Kickoffs are sampled from the league pool because historical
+  kickoff-row team labels are ambiguous; the paired next live scrimmage row
+  supplies observed next possession and field position. Return touchdowns and
+  free-kick phases still fail closed.
 - `turnover_transition_index.py` pairs pregame interception/lost-fumble rows
   with the next live scrimmage row from the same historical game. It uses the
   observed next offense and offense-relative field position rather than
