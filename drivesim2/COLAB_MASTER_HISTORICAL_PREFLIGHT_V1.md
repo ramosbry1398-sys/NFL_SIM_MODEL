@@ -172,7 +172,7 @@ print(json.dumps({
 }, indent=2, default=str))
 
 print("\nSEMANTIC EVENT CHECK SUMMARY")
-print(semantic_report["event_check_summary"].to_string(index=False))
+print(json.dumps(semantic_report["event_check_summary"], indent=2, default=str))
 
 # Save new audit artifacts without overwriting earlier simulation outputs.
 OUT = Path(
@@ -200,7 +200,7 @@ summary = {
         str(k): int(v) for k, v in pool_df["execution_gate"].value_counts(dropna=False).items()
     },
     "pool_incomplete_rows": int(len(pool_bad)),
-    "semantic_event_check_summary": semantic_report["event_check_summary"].to_dict("records"),
+    "semantic_event_check_summary": semantic_report["event_check_summary"],
     "target_anomaly_counts": anomaly_report["anomaly_counts"],
     "target_anomaly_rows": int(anomaly_report["anomaly_rows_with_reasons"]),
     "turnover_next_live_counts": {
