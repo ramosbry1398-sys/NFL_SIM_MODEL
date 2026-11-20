@@ -94,7 +94,8 @@ The new research-only game-model components are:
   repeatable seeded `run` and `run_many` calls while reusing pre-indexed
   historical data and resetting per-simulation outputs.
 - `COLAB_RUN_CONNECTED_GAME.md`: single-game smoke-test instructions using
-  full raw PBP plus the frozen player-game and position-week archives. It saves
+  full raw PBP, enriched scrimmage outcome pool, and frozen player-game and
+position-week archives. It saves
   complete or fail-closed partial outputs without starting a batch run.
 
 The shared game path now connects opening possession/field position, drive
