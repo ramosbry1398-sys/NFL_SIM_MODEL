@@ -43,16 +43,30 @@ def _fixtures():
                     "action": action, "play_type": action, "down": 1,
                     "down_bucket": "1", "ydstogo": 10, "distance_bucket": "long",
                     "yardline_100": 50, "field_bucket": "midfield",
-                    "yards_gained": 8 if action == "pass" else 5,
+                    "yards_gained": (
+                        1 if i % 8 == (4 if action == "pass" else 5)
+                        else (8 if action == "pass" else 5)
+                    ),
                     "pass_attempt": int(action == "pass"),
                     "rush_attempt": int(action == "run"),
                     "complete_pass": int(action == "pass"),
                     "incomplete_pass": 0, "sack": 0, "interception": 0,
                     "fumble_lost": 0, "first_down": 0,
-                    "touchdown": 0, "pass_touchdown": 0, "rush_touchdown": 0,
-                    "passing_yards": 8 if action == "pass" else np.nan,
-                    "receiving_yards": 8 if action == "pass" else np.nan,
-                    "rushing_yards": 5 if action == "run" else np.nan,
+                    "touchdown": int(i % 8 == (0 if action == "pass" else 1)),
+                    "pass_touchdown": int(action == "pass" and i % 8 == 0),
+                    "rush_touchdown": int(action == "run" and i % 8 == 1),
+                    "passing_yards": (
+                        1 if action == "pass" and i % 8 == 4
+                        else (8 if action == "pass" else np.nan)
+                    ),
+                    "receiving_yards": (
+                        1 if action == "pass" and i % 8 == 4
+                        else (8 if action == "pass" else np.nan)
+                    ),
+                    "rushing_yards": (
+                        1 if action == "run" and i % 8 == 5
+                        else (5 if action == "run" else np.nan)
+                    ),
                     "passer_player_id": f"{team}_QB" if action == "pass" else None,
                     "rusher_player_id": f"{team}_RB" if action == "run" else None,
                     "receiver_player_id": f"{team}_WR" if action == "pass" else None,
