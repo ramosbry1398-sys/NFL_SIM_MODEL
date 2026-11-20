@@ -72,6 +72,12 @@ player-identity table. Player identities and historical usage come from
   penalty flag is not used to discard all penalty-marked plays because accepted
   penalties can accompany valid credited statistics; the compact 57-column
   archive does not include the full raw penalty/no-play field set.
+- The row-level simulator now requires passer identity and explicit interception,
+  fumble-lost, touchdown, passing-touchdown, and rushing-touchdown flags.
+  Missing event-attribution fields fail at schema validation rather than
+  silently producing zero turnovers or touchdowns.
+- Zero-support sampling weights are rejected; they are never converted into a
+  uniform distribution. Outcome pools below `min_outcome_pool` also fail closed.
 - Legitimate negative rushing and receiving yards are preserved.
 - No synthetic yardage or generic 50/50 pass/run fallback is generated.
 - Insufficient empirical play support raises an error.
@@ -93,9 +99,16 @@ into the empirical player-statline loop:
   counters. Its scrimmage transition covers only ordinary non-scoring,
   non-turnover plays and fourth-down failures.
 - `event_transitions.py` applies a caller-supplied, fully normalized event
-  resolution. The caller must provide next possession, next offense-relative
+  resolution. It now includes explicit offensive touchdown, safety, and
+  turnover-on-downs contracts in addition to kick, turnover, and penalty
+  events. The caller must provide next possession, next offense-relative
   yardline, elapsed clock, points/scoring team, and next event phase. Penalties
   also require explicitly enforced next down and distance.
+- `drive_decision_index.py` estimates pregame situation-conditioned pass/run/
+  punt/field-goal decisions from raw PBP. It is not yet connected to the
+  player-statline loop.
+- `empirical_clock.py` estimates time between successive live-play starts
+  within a period. It is not yet connected to the shared game-state loop.
 
 The historical special-event sampler does not itself provide all of those
 resolved values. In particular, kick distance and return yards are not
@@ -136,7 +149,9 @@ validated against the frozen target-game audits.
 - `drivesim2_empirical.py`: independent simulation core (v0.1.3, pre-indexed offense/defense sampling with stat-attribution filters)
 - `game_state.py` and `test_game_state.py`: pure shared game-state primitives and regression tests
 - `event_transitions.py` and `test_event_transitions.py`: explicit resolved-event contract and state transition tests
-- `kickoff_transition_audit.py` and `test_kickoff_transition_audit.py`: frozen-pool kickoff source-field and team-label diagnostics; execution remains blocked until the Colab audit output is reviewed
+- `kickoff_transition_audit.py` and `test_kickoff_transition_audit.py`: frozen-pool kickoff source-field and team-label diagnostics; execution remains blocked until source semantics are validated
+- `drive_decision_index.py` and `test_drive_decision_index.py`: pregame four-action drive-decision index
+- `empirical_clock.py` and `test_empirical_clock.py`: pregame same-period play-cycle clock model
 - `COLAB_KICKOFF_TRANSITION_AUDIT.md`: reproducible audit cell for the frozen 50-game target set
 - `test_drivesim2_empirical.py`: deterministic and coherence tests
 - `profile_research_archive.py`: archive schema profiler
