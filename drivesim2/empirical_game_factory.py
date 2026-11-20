@@ -171,11 +171,11 @@ def _restore_rush_attempt_from_raw(
 
     source = raw_pbp.loc[:, keys + ["rush_attempt"]].copy()
     source["rush_attempt"] = pd.to_numeric(source["rush_attempt"], errors="coerce")
-    if source["rush_attempt"].isna().any() or not source["rush_attempt"].isin([0, 1]).all():
-        raise ValueError("raw_pbp rush_attempt contains missing or non-binary values")
 
     # Identical composite source records must agree on the official flag.
-    conflicts = source.groupby(keys, dropna=False, sort=False)["rush_attempt"].nunique()
+    # Missing flags on unrelated raw events are harmless; matched rows are
+    # validated below before they can enter the empirical pool.
+    conflicts = source.groupby(keys, dropna=False, sort=False)["rush_attempt"].nunique(dropna=False)
     if conflicts.gt(1).any():
         raise ValueError(
             "cannot safely restore rush_attempt: duplicate raw PBP keys disagree "
@@ -193,7 +193,13 @@ def _restore_rush_attempt_from_raw(
             f"{unmatched} enriched scrimmage rows did not match raw PBP"
         )
     restored = restored.drop(columns="_merge")
-    restored["rush_attempt"] = restored["rush_attempt"].astype("int8")
+    flags = pd.to_numeric(restored["rush_attempt"], errors="coerce")
+    if flags.isna().any() or not flags.isin([0, 1]).all():
+        raise ValueError(
+            "cannot safely restore rush_attempt: matched raw PBP rows contain "
+            "missing or non-binary official flags"
+        )
+    restored["rush_attempt"] = flags.astype("int8")
     return restored
 
 
