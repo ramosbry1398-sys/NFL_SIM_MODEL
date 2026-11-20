@@ -80,3 +80,15 @@ def test_field_goal_adapter_rejects_unknown_result_and_invalid_spot():
             _state(), {"field_goal_result": "missed"}, elapsed_seconds=5,
             next_possession="AWAY", next_yardline_100=0,
         )
+
+
+
+def test_field_goal_return_touchdown_requires_explicit_scoring_resolution():
+    with pytest.raises(FieldGoalOutcomeError, match="return touchdown"):
+        resolve_field_goal_outcome(
+            _state(),
+            {"field_goal_result": "blocked", "return_touchdown": 1},
+            elapsed_seconds=5,
+            next_possession="AWAY",
+            next_yardline_100=70,
+        )
