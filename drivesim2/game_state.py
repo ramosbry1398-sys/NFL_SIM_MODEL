@@ -122,7 +122,7 @@ def record_scrimmage_play(
     clocked = advance_clock(state, elapsed_seconds)
     moved = advance_ball(clocked, yards_gained)
     new_plays = state.plays_in_drive + 1
-    if moved.yardline_100 <= state.distance:
+    if yards_gained >= state.distance:
         return replace(
             moved,
             down=1,
