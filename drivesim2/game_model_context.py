@@ -16,11 +16,13 @@ try:
     from drive_decision_index import EmpiricalDriveDecisionIndex
     from empirical_clock import EmpiricalPlayClock
     from opening_drive_index import EmpiricalOpeningDriveIndex
+    from try_decision_index import EmpiricalTryDecisionIndex
     from game_state import GameState
 except ImportError:
     from .drive_decision_index import EmpiricalDriveDecisionIndex
     from .empirical_clock import EmpiricalPlayClock
     from .opening_drive_index import EmpiricalOpeningDriveIndex
+    from .try_decision_index import EmpiricalTryDecisionIndex
     from .game_state import GameState
 
 
@@ -31,12 +33,13 @@ class GameModelConfig:
     min_opening_sample: int = 30
     min_decision_sample: int = 20
     min_clock_sample: int = 20
+    min_try_sample: int = 20
     max_elapsed_seconds: int = 900
 
     def __post_init__(self) -> None:
         for name in (
             "recent_weeks", "min_opening_sample", "min_decision_sample",
-            "min_clock_sample",
+            "min_clock_sample", "min_try_sample",
         ):
             value = getattr(self, name)
             if type(value) is not int or value < 1:
@@ -85,6 +88,14 @@ class EmpiricalGameContext:
             min_sample=self.config.min_decision_sample,
             recency_decay=self.config.recency_decay,
         )
+        self.tries = EmpiricalTryDecisionIndex(
+            raw_pbp,
+            target_season,
+            target_week,
+            recent_weeks=self.config.recent_weeks,
+            min_sample=self.config.min_try_sample,
+            recency_decay=self.config.recency_decay,
+        )
         self.clock = EmpiricalPlayClock(
             raw_pbp,
             target_season,
@@ -117,6 +128,14 @@ class EmpiricalGameContext:
             state.yardline_100,
             rng,
         )
+
+    def choose_try(
+        self,
+        state: GameState,
+        rng: np.random.Generator,
+    ) -> tuple[str, str, int]:
+        """Choose extra-point versus two-point attempt for the current offense."""
+        return self.tries.choose(state.possession, state.period, rng)
 
     def sample_elapsed(
         self,
