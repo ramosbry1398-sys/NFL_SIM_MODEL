@@ -23,11 +23,28 @@ event-resolution contract before connecting special events to the empirical
 statline generator. The immediate target remains a controlled single-game
 smoke test from the frozen 50-game manifest, not the 500-game validation batch.
 
-The new research-only transition modules are:
-- `game_state.py` / `test_game_state.py`: pure shared game-state primitives.
+The new research-only game-model components are:
+- `game_state.py` / `test_game_state.py`: pure shared game-state primitives,
+  with strict state validation and regulation-only clock boundaries.
 - `event_transitions.py` / `test_event_transitions.py`: applies only fully
   resolved event outcomes supplied by a caller. It does not translate raw
   historical kick/return/penalty fields into NFL rule decisions.
+- `kickoff_transition_audit.py` / `test_kickoff_transition_audit.py`:
+  audits the kickoff sampler's pregame source pools and deliberately blocks
+  execution until team labels, next possession, next spot, and rule semantics
+  are validated.
+- `drive_decision_index.py` / `test_drive_decision_index.py`: learns
+  pregame situation-conditioned pass/run/punt/field-goal decision frequencies
+  from raw PBP. It excludes no-play rows and fails closed below the configured
+  support threshold. This decision index is not yet wired into the statline
+  simulation loop; kick outcomes and their possession transitions remain
+  separate integration work.
+
+The empirical statline core now also validates its configuration, derives
+first downs from simulated yards gained rather than historical first-down
+flags, respects goal-to-go distance after a first down, and refuses to sample
+an outcome pool below `min_outcome_pool`. These are regression-tested on the
+research branch.
 
 ## Research archive
 
