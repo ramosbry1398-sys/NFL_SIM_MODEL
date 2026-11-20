@@ -605,3 +605,18 @@ def test_player_profiles_ignore_postseason_usage_and_pbp():
         baseline[["team", "player_id", *cols]].sort_values(["team", "player_id"]).reset_index(drop=True),
         augmented[["team", "player_id", *cols]].sort_values(["team", "player_id"]).reset_index(drop=True),
     )
+
+
+
+def test_outcome_sampler_fails_when_every_backoff_pool_is_below_minimum():
+    pbp, _, _, _, _ = _fixtures()
+    indexed = _attach_week_age(pbp.iloc[:2].copy())
+    sampler = _EmpiricalOutcomeIndex(
+        indexed,
+        SimConfig(recent_weeks=8, min_player_outcomes=1000, min_outcome_pool=5),
+    )
+    with pytest.raises(SimulationDataError, match="no outcome pool meets min_outcome_pool"):
+        sampler.sample(
+            "UNKNOWN_OFFENSE", "UNKNOWN_DEFENSE", "pass",
+            1, 10, 50, None, np.random.default_rng(11),
+        )
