@@ -11,14 +11,16 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from game_state import (
-    GameState,
-    advance_clock,
-    award_points,
-    finish_game,
-    opponent_of,
-    start_new_drive,
-)
+try:
+    from game_state import (
+        GameState, advance_clock, award_points, finish_game,
+        opponent_of, start_new_drive,
+    )
+except ImportError:  # Support package imports from the repository root.
+    from .game_state import (
+        GameState, advance_clock, award_points, finish_game,
+        opponent_of, start_new_drive,
+    )
 
 EventType = Literal[
     "field_goal", "punt", "kickoff", "extra_point", "two_point",
