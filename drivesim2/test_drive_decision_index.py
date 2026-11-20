@@ -70,6 +70,21 @@ def test_decision_index_does_not_classify_kickoffs_as_runs():
 
 
 
+def test_decision_index_uses_regular_season_history_only():
+    frame = _pbp()
+    frame["season_type"] = "REG"
+    postseason = frame.iloc[[0]].copy()
+    postseason["game_id"] = "POSTSEASON"
+    postseason["season_type"] = "POST"
+    index = EmpiricalDriveDecisionIndex(
+        pd.concat([frame, postseason], ignore_index=True),
+        target_season=2025, target_week=5,
+        recent_weeks=4, min_sample=4,
+    )
+    assert "POSTSEASON" not in set(index.frame["game_id"])
+    assert set(index.frame["season_type"]) == {"REG"}
+
+
 def test_decision_index_excludes_no_play_penalties_and_special_teams_kickoffs():
     frame = _pbp()
     no_play = frame.iloc[0].copy()
