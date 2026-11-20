@@ -135,8 +135,12 @@ class EmpiricalDriveDecisionIndex:
             (frame["_season"] * 100 + frame["_week"])
             < (target_season * 100 + target_week)
         ].copy()
+        if "season_type" in frame:
+            frame = frame.loc[
+                frame["season_type"].astype("string").str.upper().eq("REG")
+            ].copy()
         if frame.empty:
-            raise DriveDecisionError("no pregame play rows remain")
+            raise DriveDecisionError("no pregame regular-season play rows remain")
         frame["posteam"] = frame["posteam"].astype("string")
         frame = frame.loc[frame["posteam"].notna()].copy()
         frame["_action"] = _classify(frame)
