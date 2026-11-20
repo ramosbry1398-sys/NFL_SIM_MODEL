@@ -73,6 +73,11 @@ The new research-only game-model components are:
   routes scrimmage phases to that resolver and conversion phases through the
   empirical extra-point/two-point choice index, special-event sampler, and
   conversion outcome adapter. Kickoff and free-kick phases remain blocked.
+- `turnover_transition_index.py` / `test_turnover_transition_index.py`:
+  pairs each pregame interception/lost-fumble row with the next live scrimmage
+  row in that historical game. It uses the observed next offense and
+  offense-relative field position, skips return touchdowns, and fails closed
+  for missing or contradictory continuations.
 
 The phase-aware loop and ordinary scrimmage adapter are now connected by a
 stable transition contract, but the adapter is not yet wired to the existing
