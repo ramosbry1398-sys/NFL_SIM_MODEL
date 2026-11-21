@@ -43,6 +43,7 @@ class ScrimmageSampleAudit:
     clock_source: str
     clock_n: int
     elapsed_seconds: int
+    rejected_turnover_candidates: int = 0
 
 
 @dataclass(frozen=True)
@@ -277,10 +278,34 @@ class EmpiricalScrimmageResolver:
             self.position_usage.get(str(team), {}).get(usage_key, {}),
         )
         player_id = str(player["player_id"])
-        row, outcome_source, outcome_n = self.outcome_index.sample(
-            team, defense, action, state.down, state.distance,
-            state.yardline_100, player_id, rng,
-        )
+        row = None
+        outcome_source = "unknown"
+        outcome_n = 0
+        rejected_turnovers = 0
+        for _ in range(100):
+            candidate, candidate_source, candidate_n = self.outcome_index.sample(
+                team, defense, action, state.down, state.distance,
+                state.yardline_100, player_id, rng,
+            )
+            candidate_int = _flag(candidate, "interception")
+            candidate_fumble = _flag(candidate, "fumble_lost")
+            if candidate_int and candidate_fumble:
+                raise EmpiricalResolverError(
+                    "compound interception/fumble outcome is unsupported"
+                )
+            if candidate_int or candidate_fumble:
+                kind = "interception" if candidate_int else "fumble_lost"
+                if self.turnover_index is None or not self.turnover_index.supports(candidate, kind):
+                    rejected_turnovers += 1
+                    continue
+            row, outcome_source, outcome_n = candidate, candidate_source, candidate_n
+            break
+        if row is None:
+            raise EmpiricalResolverError(
+                "could not draw a turnover with a supported historical continuation "
+                f"after 100 candidates; rejected={rejected_turnovers}; "
+                f"team={team}; opponent={defense}; action={action}"
+            )
         elapsed, clock_source, clock_n = context.sample_elapsed(action, rng)
         interception = _flag(row, "interception")
         fumble_lost = _flag(row, "fumble_lost")
@@ -331,5 +356,6 @@ class EmpiricalScrimmageResolver:
             clock_source=clock_source,
             clock_n=int(clock_n),
             elapsed_seconds=int(resolution.elapsed_seconds),
+            rejected_turnover_candidates=rejected_turnovers,
         ))
         return resolution
