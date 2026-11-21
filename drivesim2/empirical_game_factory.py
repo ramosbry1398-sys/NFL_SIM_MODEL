@@ -141,10 +141,16 @@ def _restore_rush_attempt_from_raw(
 ) -> pd.DataFrame:
     """Restore missing rush flags and source play IDs from canonical raw PBP.
 
-    Every restored value is joined on all shared source fields. Ambiguous or
-    unmatched mappings fail closed; player IDs/yards are never used as a proxy.
+    The enriched pool may contain repeated, otherwise-identical plays. Match
+    those rows by their stable within-key occurrence order only when the
+    duplicate group is complete in both frames. If the enriched frame is a
+    filtered subset of an ambiguous raw group, fail closed rather than assign
+    an arbitrary play_id.
     """
-    targets = [column for column in ("rush_attempt", "play_id") if column not in scrimmage_pbp.columns]
+    targets = [
+        column for column in ("rush_attempt", "play_id")
+        if column not in scrimmage_pbp.columns
+    ]
     if not targets:
         return scrimmage_pbp
     if raw_pbp is None:
@@ -164,7 +170,6 @@ def _restore_rush_attempt_from_raw(
         if column in raw_pbp.columns and column not in targets
     ]
     required_identity = {"season", "week", "game_id", "posteam", "play_type"}
-    required_identity = {"season", "week", "game_id", "posteam", "play_type"}
     if not required_identity.issubset(keys) or len(keys) < 10:
         raise ValueError(
             "cannot safely restore source provenance: insufficient shared source columns "
@@ -174,16 +179,85 @@ def _restore_rush_attempt_from_raw(
     source = raw_pbp.loc[:, keys + targets].copy()
     if "rush_attempt" in targets:
         source["rush_attempt"] = pd.to_numeric(source["rush_attempt"], errors="coerce")
-    for target in targets:
-        conflicts = source.groupby(keys, dropna=False, sort=False)[target].nunique(dropna=False)
-        if conflicts.gt(1).any():
+
+    # A unique exact source index is stronger provenance than a natural-key
+    # join, but only use it when at least one frame retains a non-RangeIndex.
+    # Two default RangeIndexes can arise independently after reset_index().
+    index_is_provenance = (
+        source.index.is_unique
+        and scrimmage_pbp.index.is_unique
+        and not isinstance(raw_pbp.index, pd.RangeIndex)
+        and scrimmage_pbp.index.isin(raw_pbp.index).all()
+    )
+    if index_is_provenance:
+        aligned = source.reindex(scrimmage_pbp.index)
+        same_keys = aligned.loc[:, keys].reset_index(drop=True).equals(
+            scrimmage_pbp.loc[:, keys].reset_index(drop=True)
+        )
+        if same_keys:
+            restored = scrimmage_pbp.copy()
+            for target in targets:
+                restored[target] = aligned[target].to_numpy()
+            if "rush_attempt" in targets:
+                flags = pd.to_numeric(restored["rush_attempt"], errors="coerce")
+                if flags.isna().any() or not flags.isin([0, 1]).all():
+                    raise ValueError(
+                        "cannot safely restore rush_attempt: matched raw PBP rows "
+                        "contain missing or non-binary official flags"
+                    )
+                restored["rush_attempt"] = flags.astype("int8")
+            if "play_id" in targets:
+                ids = pd.to_numeric(restored["play_id"], errors="coerce")
+                if ids.isna().any():
+                    raise ValueError(
+                        "cannot safely restore play_id: matched raw PBP rows contain missing IDs"
+                    )
+                restored["play_id"] = ids
+            return restored
+
+    # Disambiguate duplicate natural keys by source order. This is safe only
+    # when every conflicting raw key has the same multiplicity in the
+    # enriched frame; otherwise a filtered subset could select the wrong ID.
+    source = source.reset_index(drop=True)
+    target_rows = scrimmage_pbp.loc[:, keys].copy().reset_index(drop=True)
+    source_counts = source.groupby(keys, dropna=False, sort=False).size()
+    target_counts = target_rows.groupby(keys, dropna=False, sort=False).size()
+    conflicts = source.groupby(keys, dropna=False, sort=False)[targets].nunique(
+        dropna=False
+    ).gt(1).any(axis=1)
+    ambiguous_keys = conflicts[conflicts].index
+    if len(ambiguous_keys):
+        raw_n = source_counts.reindex(ambiguous_keys)
+        enriched_n = target_counts.reindex(ambiguous_keys).fillna(0)
+        incomplete = raw_n.ne(enriched_n)
+        if incomplete.any():
+            examples = [
+                {
+                    "raw_rows": int(raw_n.iloc[i]),
+                    "enriched_rows": int(enriched_n.iloc[i]),
+                }
+                for i in range(min(3, int(incomplete.sum())))
+            ]
             raise ValueError(
-                f"cannot safely restore {target}: duplicate raw PBP keys disagree "
-                f"({int(conflicts.gt(1).sum())} conflicting keys)"
+                "cannot safely restore source provenance: "
+                f"{int(incomplete.sum())} conflicting raw PBP keys are only "
+                "partially represented in scrimmage_pbp; occurrence order "
+                f"cannot disambiguate them (examples={examples})"
             )
-    lookup = source.drop_duplicates(subset=keys, keep="first")
-    restored = scrimmage_pbp.merge(
-        lookup, on=keys, how="left", validate="many_to_one", indicator=True,
+
+    source["_source_occurrence"] = source.groupby(
+        keys, dropna=False, sort=False
+    ).cumcount()
+    target_rows["_source_occurrence"] = target_rows.groupby(
+        keys, dropna=False, sort=False
+    ).cumcount()
+    lookup = source.loc[:, keys + targets + ["_source_occurrence"]]
+    restored = scrimmage_pbp.reset_index(drop=True).merge(
+        lookup,
+        on=keys + ["_source_occurrence"],
+        how="left",
+        validate="one_to_one",
+        indicator=True,
         sort=False,
     )
     unmatched = int(restored["_merge"].ne("both").sum())
@@ -192,7 +266,7 @@ def _restore_rush_attempt_from_raw(
             "cannot safely restore source provenance: "
             f"{unmatched} enriched scrimmage rows did not match raw PBP"
         )
-    restored = restored.drop(columns="_merge")
+    restored = restored.drop(columns=["_merge", "_source_occurrence"])
     if "rush_attempt" in targets:
         flags = pd.to_numeric(restored["rush_attempt"], errors="coerce")
         if flags.isna().any() or not flags.isin([0, 1]).all():
@@ -204,7 +278,9 @@ def _restore_rush_attempt_from_raw(
     if "play_id" in targets:
         ids = pd.to_numeric(restored["play_id"], errors="coerce")
         if ids.isna().any():
-            raise ValueError("cannot safely restore play_id: matched raw PBP rows contain missing IDs")
+            raise ValueError(
+                "cannot safely restore play_id: matched raw PBP rows contain missing IDs"
+            )
         restored["play_id"] = ids
     return restored
 
