@@ -210,9 +210,14 @@ class EmpiricalSpecialTransitionIndex:
         if pd.isna(game_id) or pd.isna(play_id) or event_type not in {"punt", "field_goal"}:
             return False
         transition = self.transitions.get((str(game_id), str(float(play_id)), event_type))
-        if transition is None:
+        if transition is None or transition.get("status") not in {"made_field_goal", "paired"}:
             return False
-        return transition.get("status") in {"made_field_goal", "paired"}
+        offense = row.get("posteam")
+        defense = row.get("defteam")
+        return bool(
+            pd.notna(offense) and pd.notna(defense)
+            and str(offense) != str(defense)
+        )
 
     def resolve(
         self,
