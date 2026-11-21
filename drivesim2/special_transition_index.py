@@ -203,6 +203,17 @@ class EmpiricalSpecialTransitionIndex:
                 else:
                     self.audit["paired_missed_field_goals"] += 1
 
+    def supports(self, row: Any, event_type: str) -> bool:
+        """Whether an empirical event row has a supported pregame continuation."""
+        game_id = row.get("game_id")
+        play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
+        if pd.isna(game_id) or pd.isna(play_id) or event_type not in {"punt", "field_goal"}:
+            return False
+        transition = self.transitions.get((str(game_id), str(float(play_id)), event_type))
+        if transition is None:
+            return False
+        return transition.get("status") in {"made_field_goal", "paired"}
+
     def resolve(
         self,
         state: GameState,
@@ -224,15 +235,17 @@ class EmpiricalSpecialTransitionIndex:
             raise SpecialTransitionError(
                 f"no pregame paired continuation for sampled {event_type}"
             )
-        offense = str(row.get("posteam"))
-        defense = str(row.get("defteam"))
+        offense = row.get("posteam")
+        defense = row.get("defteam")
+        if pd.isna(offense) or pd.isna(defense) or str(offense) == str(defense):
+            raise SpecialTransitionError(
+                "sampled special event lacks distinct historical offense/defense roles: "
+                f"event={event_type!r}, game_id={game_id!r}, play_id={play_id!r}, "
+                f"posteam={offense!r}, defteam={defense!r}"
+            )
         expected_opponent = (
             state.away_team if state.possession == state.home_team else state.home_team
         )
-        if offense != state.possession or defense != expected_opponent:
-            raise SpecialTransitionError(
-                "sampled special-event teams do not match current game state"
-            )
         status = transition["status"]
         if status == "made_field_goal":
             return EventResolution(
@@ -249,7 +262,7 @@ class EmpiricalSpecialTransitionIndex:
             raise SpecialTransitionError(
                 f"sampled {event_type} continuation is unsupported: {status}"
             )
-        next_possession = transition["next_possession"]
+        next_possession = state.possession if transition["same_team_recovery"] else expected_opponent
         if transition["same_team_recovery"]:
             down = transition["next_down"]
             distance = transition["next_distance"]
@@ -267,9 +280,11 @@ class EmpiricalSpecialTransitionIndex:
                 next_down=int(down),
                 next_distance=int(distance),
             )
-        if next_possession != expected_opponent:
+        if transition["next_possession"] != str(defense):
             raise SpecialTransitionError(
-                "observed next possession is not the opponent of the kicking team"
+                "historical special-event continuation does not map to the defending-team role: "
+                f"posteam={offense!r}, defteam={defense!r}, "
+                f"observed_next_possession={transition['next_possession']!r}"
             )
         return EventResolution(
             event_type=event_type,
