@@ -139,12 +139,10 @@ def _restore_rush_attempt_from_raw(
     scrimmage_pbp: pd.DataFrame,
     raw_pbp: pd.DataFrame | None,
 ) -> pd.DataFrame:
-    """Restore the official rush flag omitted by the v1 compact archive.
+    """Restore missing rush flags and source play IDs from canonical raw PBP.
 
-    The archive schema predates the strict rush-attempt gate. Recover the flag
-    from the full raw PBP using every shared source column as a composite key.
-    Ambiguous or unmatched mappings fail closed; rusher IDs/yards are never
-    used as substitutes for the official rush_attempt flag.
+    Every restored value is joined on all shared source fields. Ambiguous or
+    unmatched mappings fail closed; player IDs/yards are never used as a proxy.
     """
     targets = [column for column in ("rush_attempt", "play_id") if column not in scrimmage_pbp.columns]
     if not targets:
@@ -166,12 +164,6 @@ def _restore_rush_attempt_from_raw(
         if column in raw_pbp.columns and column not in targets
     ]
     required_identity = {"season", "week", "game_id", "posteam", "play_type"}
-    if not required_identity.issubset(keys) or len(keys) < 10:
-        raise ValueError(
-            "cannot safely restore rush_attempt: insufficient shared source columns "
-            f"(shared={len(keys)}, identity_missing={sorted(required_identity - set(keys))})"
-        )
-
     required_identity = {"season", "week", "game_id", "posteam", "play_type"}
     if not required_identity.issubset(keys) or len(keys) < 10:
         raise ValueError(
