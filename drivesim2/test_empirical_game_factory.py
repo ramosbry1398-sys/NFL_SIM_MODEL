@@ -395,3 +395,31 @@ def test_restore_play_id_fails_when_shared_source_key_is_ambiguous():
     raw["rush_attempt"] = [0, 0]
     with pytest.raises(ValueError, match="partially represented"):
         factory._restore_rush_attempt_from_raw(scrimmage, raw)
+
+
+
+def test_restore_occurrence_merge_preserves_enriched_columns_and_row_order():
+    scrimmage = pd.DataFrame({
+        "season": [2024, 2024],
+        "week": [3, 3],
+        "game_id": ["G1", "G1"],
+        "game_date": ["2024-09-15", "2024-09-15"],
+        "posteam": ["HOME", "HOME"],
+        "defteam": ["AWAY", "AWAY"],
+        "play_type": ["pass", "pass"],
+        "down": [1.0, 1.0],
+        "ydstogo": [10.0, 10.0],
+        "yardline_100": [50.0, 50.0],
+        "passer_player_id": ["QB1", "QB1"],
+        "yards_gained": [8.0, 8.0],
+        "enriched_marker": ["first", "second"],
+    }, index=[8, 3])
+    raw = scrimmage.copy()
+    raw["play_id"] = [101.0, 102.0]
+    raw["rush_attempt"] = [0, 0]
+
+    restored = factory._restore_rush_attempt_from_raw(scrimmage, raw)
+
+    assert restored["play_id"].tolist() == [101.0, 102.0]
+    assert restored["enriched_marker"].tolist() == ["first", "second"]
+    assert restored["rush_attempt"].tolist() == [0, 0]
