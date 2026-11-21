@@ -220,7 +220,7 @@ print(json.dumps(index_audits, indent=2, default=str))
 # One simulation only. If an unsupported event is reached, capture partial
 # statlines and event-source audits instead of silently substituting a fallback.
 seed = 20261120
-run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_seed{seed}"
+run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_{time.time_ns()}_seed{seed}"
 output_dir = (
     research_root / "simulation_outputs" / "connected_game_v0_3_runs" / run_id
 )
