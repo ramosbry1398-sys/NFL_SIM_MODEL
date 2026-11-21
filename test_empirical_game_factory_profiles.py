@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
 
+import empirical_game_factory as factory
 from empirical_game_factory import _restrict_profiles_to_matchup
 
 
@@ -57,3 +58,40 @@ def test_traded_player_with_tied_latest_team_assignment_fails_closed():
     ], ignore_index=True)
     with pytest.raises(ValueError, match="latest pregame week is tied"):
         _restrict_profiles_to_matchup(profiles, "PHI", "DET")
+
+
+def _build_factory_with_stubbed_indexes(monkeypatch, profiles):
+    captured = {}
+    monkeypatch.setattr(factory, "_pregame_outcome_pool", lambda *args, **kwargs: pd.DataFrame())
+    monkeypatch.setattr(factory, "_make_profiles", lambda *args, **kwargs: profiles.copy())
+    monkeypatch.setattr(factory, "_position_usage", lambda *args, **kwargs: {})
+
+    def capture_bundle(raw_pbp, scrimmage_pbp, player_profiles, *args, **kwargs):
+        captured["profiles"] = player_profiles.copy()
+        return "bundle-sentinel"
+
+    monkeypatch.setattr(factory, "build_empirical_game_bundle", capture_bundle)
+    result = factory.build_empirical_game_bundle_from_tables(
+        raw_pbp=pd.DataFrame(),
+        scrimmage_pbp=pd.DataFrame(),
+        player_games=pd.DataFrame(),
+        player_team_week_position=None,
+        home_team="phi",
+        away_team="DET",
+        target_season=2025,
+        target_week=11,
+    )
+    return result, captured["profiles"]
+
+
+def test_factory_passes_only_matchup_profiles_to_bundle_without_roster(monkeypatch):
+    result, profiles = _build_factory_with_stubbed_indexes(monkeypatch, _profiles())
+    assert result == "bundle-sentinel"
+    assert set(profiles["team"]) == {"PHI", "DET"}
+    assert set(profiles["player_id"]) == {"p1", "p2", "d1", "d2"}
+
+
+def test_factory_fails_before_bundle_when_a_matchup_team_has_no_profiles(monkeypatch):
+    profiles = _profiles().loc[lambda frame: frame["team"].ne("DET")]
+    with pytest.raises(ValueError, match="no eligible pregame player profiles.*DET"):
+        _build_factory_with_stubbed_indexes(monkeypatch, profiles)
