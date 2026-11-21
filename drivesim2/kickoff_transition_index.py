@@ -99,6 +99,7 @@ class EmpiricalKickoffTransitionIndex:
             "missing_next_live_play": 0,
             "invalid_next_spot": 0,
             "unexpected_next_possession": 0,
+            "kickoff_posteam_missing": 0,
         }
         for event in kickoffs.to_dict("records"):
             key = (str(event["game_id"]), str(float(event["_play_id_num"])))
@@ -154,10 +155,15 @@ class EmpiricalKickoffTransitionIndex:
             # kicks) are explicitly unsupported until their rules are modeled.
             historical_kicking_team = event.get("posteam")
             historical_receiving_team = nxt.get("posteam")
-            if (
-                pd.isna(historical_kicking_team)
-                or pd.isna(historical_receiving_team)
-                or str(historical_kicking_team) == str(historical_receiving_team)
+            # Kickoff rows commonly have no posteam in nflverse PBP. Missing
+            # posteam is not evidence of an onside recovery and must not cause
+            # the ordinary kickoff pool to be discarded. Only an explicit
+            # same-team source/continuation pair is flagged here.
+            if pd.isna(historical_kicking_team):
+                self.audit["kickoff_posteam_missing"] += 1
+            elif (
+                pd.notna(historical_receiving_team)
+                and str(historical_kicking_team) == str(historical_receiving_team)
             ):
                 self.transitions[key] = {
                     "status": "unsupported_same_team_recovery",
