@@ -57,6 +57,7 @@ class SpecialSampleAudit:
     clock_source: str
     clock_n: int
     elapsed_seconds: int
+    rejected_unsupported: int = 0
 
 
 class EmpiricalScrimmageResolver:
@@ -207,12 +208,23 @@ class EmpiricalScrimmageResolver:
                 raise EmpiricalResolverError(
                     f"{action} decision requires an empirical special-event sampler and transition index"
                 )
-            sampled = self.special_event_sampler.sample(action, state.possession, rng)
-            special_row = sampled.get("row")
-            if special_row is None:
+            sampled = None
+            rejected = 0
+            for _ in range(100):
+                candidate = self.special_event_sampler.sample(action, state.possession, rng)
+                candidate_row = candidate.get("row")
+                if candidate_row is not None and self.special_transition_index.supports(candidate_row, action):
+                    sampled = candidate
+                    break
+                if self.special_event_sampler.audit:
+                    self.special_event_sampler.audit.pop()
+                rejected += 1
+            if sampled is None:
                 raise EmpiricalResolverError(
-                    f"empirical {action} sample did not contain an outcome row"
+                    f"could not draw a supported {action} continuation after 100 "
+                    f"rejections; rejected={rejected}; possession={state.possession}"
                 )
+            special_row = sampled["row"]
             elapsed, clock_source, clock_n = context.sample_elapsed(action, rng)
             resolution = self.special_transition_index.resolve(
                 state, special_row, action, elapsed
@@ -228,6 +240,7 @@ class EmpiricalScrimmageResolver:
                 clock_source=clock_source,
                 clock_n=int(clock_n),
                 elapsed_seconds=int(resolution.elapsed_seconds),
+                rejected_unsupported=rejected,
             ))
             self.sampled_rows.append({
                 "team": state.possession,
