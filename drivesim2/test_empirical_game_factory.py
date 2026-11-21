@@ -294,7 +294,7 @@ def test_restore_rush_attempt_from_raw_fails_on_ambiguous_source_flags():
     raw["play_id"] = [101.0, 101.0]
     raw["rush_attempt"] = [0, 1]
 
-    with pytest.raises(ValueError, match="duplicate raw PBP keys disagree"):
+    with pytest.raises(ValueError, match="partially represented"):
         factory._restore_rush_attempt_from_raw(scrimmage, raw)
 
 
@@ -322,6 +322,26 @@ def test_restore_rush_attempt_from_raw_fails_on_unmatched_scrimmage_row():
 
 
 
+
+def test_restore_play_id_maps_complete_duplicate_keys_by_stable_occurrence_order():
+    scrimmage = pd.DataFrame({
+        "season": [2024, 2024], "week": [3, 3], "game_id": ["G1", "G1"],
+        "game_date": ["2024-09-15", "2024-09-15"], "posteam": ["HOME", "HOME"],
+        "defteam": ["AWAY", "AWAY"], "play_type": ["pass", "pass"],
+        "down": [1.0, 1.0], "ydstogo": [10.0, 10.0],
+        "yardline_100": [50.0, 50.0], "passer_player_id": ["QB1", "QB1"],
+        "yards_gained": [8.0, 8.0],
+    })
+    raw = scrimmage.copy()
+    raw["play_id"] = [101.0, 102.0]
+    raw["rush_attempt"] = [0, 0]
+
+    restored = factory._restore_rush_attempt_from_raw(scrimmage, raw)
+
+    assert restored["play_id"].tolist() == [101.0, 102.0]
+    assert restored["rush_attempt"].tolist() == [0, 0]
+
+
 def test_restore_play_id_fails_when_shared_source_key_is_ambiguous():
     scrimmage = pd.DataFrame({
         "season": [2024], "week": [3], "game_id": ["G1"],
@@ -333,5 +353,5 @@ def test_restore_play_id_fails_when_shared_source_key_is_ambiguous():
     raw = pd.concat([scrimmage, scrimmage], ignore_index=True)
     raw["play_id"] = [101.0, 102.0]
     raw["rush_attempt"] = [0, 0]
-    with pytest.raises(ValueError, match="play_id.*duplicate raw PBP keys disagree"):
+    with pytest.raises(ValueError, match="partially represented"):
         factory._restore_rush_attempt_from_raw(scrimmage, raw)
