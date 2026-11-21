@@ -256,7 +256,11 @@ def _restore_rush_attempt_from_raw(
         keys, dropna=False, sort=False
     ).cumcount()
     lookup = source.loc[:, keys + targets + ["_source_occurrence"]]
-    restored = scrimmage_pbp.reset_index(drop=True).merge(
+    # Merge against the keyed target frame, not the original scrimmage frame:
+    # the occurrence discriminator exists only on target_rows.
+    target_frame = scrimmage_pbp.reset_index(drop=True).copy()
+    target_frame["_source_occurrence"] = target_rows["_source_occurrence"].to_numpy()
+    restored = target_frame.merge(
         lookup,
         on=keys + ["_source_occurrence"],
         how="left",
