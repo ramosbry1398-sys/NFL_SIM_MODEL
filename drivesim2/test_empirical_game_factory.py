@@ -64,7 +64,7 @@ def test_pregame_outcome_pool_requires_rush_attempt_before_filtering(missing_col
         column: [1] for column in factory._OUTCOME_POOL_REQUIRED
     }).drop(columns=[missing_column])
 
-    with pytest.raises(ValueError, match="missing columns"):
+    with pytest.raises(ValueError, match="raw_pbp is required"):
         factory._pregame_outcome_pool(source, 2025, 8)
 
 
