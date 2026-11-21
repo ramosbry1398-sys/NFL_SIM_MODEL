@@ -84,11 +84,11 @@ def test_index_fails_closed_for_return_touchdown_and_wrong_matchup():
     index = EmpiricalTurnoverTransitionIndex(_raw(), 2025, 2)
     with pytest.raises(TurnoverTransitionError, match="return_touchdown"):
         index.resolve(_state(), _raw().iloc[5], "interception", 4)
-    with pytest.raises(TurnoverTransitionError, match="teams do not match"):
-        index.resolve(
-            _state(possession="AWAY"),
-            _raw().iloc[0], "interception", 4,
-        )
+    mapped = index.resolve(
+        _state(home_team="PHI", away_team="DET", possession="PHI"),
+        _raw().iloc[0], "interception", 4,
+    )
+    assert mapped.next_possession == "DET"
 
 
 def test_index_excludes_target_week_and_postseason():
@@ -139,3 +139,26 @@ def test_compound_interception_and_fumble_row_isolated_not_global_build_failure(
         index.resolve(_state(), compound_row, "interception", 3)
     with pytest.raises(TurnoverTransitionError, match="compound_turnover_unsupported"):
         index.resolve(_state(), compound_row, "fumble_lost", 3)
+
+
+
+def test_supports_requires_identifiers_and_paired_role_consistent_transition():
+    raw = _raw()
+    index = EmpiricalTurnoverTransitionIndex(raw, 2025, 2)
+    assert index.supports(raw.iloc[0], "interception")
+    assert index.supports(raw.iloc[3], "fumble_lost")
+    assert not index.supports(raw.iloc[5], "interception")
+    missing_id = raw.iloc[0].copy()
+    missing_id["play_id"] = np.nan
+    assert not index.supports(missing_id, "interception")
+
+
+def test_turnover_maps_historical_offense_defense_roles_not_source_abbreviations():
+    index = EmpiricalTurnoverTransitionIndex(_raw(), 2025, 2)
+    row = _raw().iloc[0]
+    result = index.resolve(
+        _state(home_team="PHI", away_team="DET", possession="PHI"),
+        row, "interception", 6,
+    )
+    assert result.event_team == "PHI"
+    assert result.next_possession == "DET"
