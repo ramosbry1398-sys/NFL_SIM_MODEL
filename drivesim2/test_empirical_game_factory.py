@@ -342,6 +342,25 @@ def test_restore_play_id_maps_complete_duplicate_keys_by_stable_occurrence_order
     assert restored["rush_attempt"].tolist() == [0, 0]
 
 
+
+def test_restore_play_id_uses_preserved_filtered_raw_row_index():
+    raw = pd.DataFrame({
+        "season": [2024, 2024], "week": [3, 3], "game_id": ["G1", "G1"],
+        "game_date": ["2024-09-15", "2024-09-15"], "posteam": ["HOME", "HOME"],
+        "defteam": ["AWAY", "AWAY"], "play_type": ["pass", "pass"],
+        "down": [1.0, 1.0], "ydstogo": [10.0, 10.0],
+        "yardline_100": [50.0, 50.0], "passer_player_id": ["QB1", "QB1"],
+        "yards_gained": [8.0, 8.0], "play_id": [101.0, 102.0],
+        "rush_attempt": [0, 0],
+    }, index=[10, 11])
+    scrimmage = raw.iloc[[1]].drop(columns=["play_id", "rush_attempt"])
+
+    restored = factory._restore_rush_attempt_from_raw(scrimmage, raw)
+
+    assert restored["play_id"].tolist() == [102.0]
+    assert restored["rush_attempt"].tolist() == [0]
+
+
 def test_restore_play_id_fails_when_shared_source_key_is_ambiguous():
     scrimmage = pd.DataFrame({
         "season": [2024], "week": [3], "game_id": ["G1"],
