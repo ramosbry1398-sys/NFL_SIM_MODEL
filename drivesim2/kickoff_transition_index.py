@@ -150,7 +150,20 @@ class EmpiricalKickoffTransitionIndex:
                     pd.Series([nxt.get("game_seconds_remaining")]), errors="coerce"
                 ).iloc[0],
             }
-            if str(nxt["posteam"]) == str(event.get("posteam")):
+            # Historical team IDs identify source-game roles only; never copy
+            # them into the simulated matchup. Same-team recoveries (onside
+            # kicks) are explicitly unsupported until their rules are modeled.
+            historical_kicking_team = event.get("posteam")
+            historical_receiving_team = nxt.get("posteam")
+            if (
+                pd.isna(historical_kicking_team)
+                or pd.isna(historical_receiving_team)
+                or str(historical_kicking_team) == str(historical_receiving_team)
+            ):
+                self.transitions[key] = {
+                    "status": "unsupported_same_team_recovery",
+                    **self.transitions[key],
+                }
                 self.audit["unexpected_next_possession"] += 1
             self.audit["paired"] += 1
 
@@ -171,18 +184,9 @@ class EmpiricalKickoffTransitionIndex:
         expected_receiving_team = (
             state.away_team if state.possession == state.home_team else state.home_team
         )
-        if transition["next_possession"] != expected_receiving_team:
-            raise KickoffTransitionError(
-                (
-                    "observed next possession is not the opponent of the kicking team; "
-                    f"sampled_game_id={game_id!r}, kickoff_play_id={transition.get('kickoff_play_id')!r}, "
-                    f"next_live_play_id={transition.get('next_live_play_id')!r}, "
-                    f"kickoff_posteam={transition.get('kickoff_posteam')!r}, "
-                    f"kickoff_defteam={transition.get('kickoff_defteam')!r}, "
-                    f"kickoff_return_team={transition.get('kickoff_return_team')!r}, "
-                    f"observed_next_possession={transition.get('next_possession')!r}"
-                )
-            )
+        # The historical continuation was validated against its own kickoff
+        # team during index construction. Map the receiver ROLE to this game's
+        # opponent; historical NFL team abbreviations must never enter GameState.
         kick_qtr = transition["kickoff_qtr"]
         next_qtr = transition["next_qtr"]
         kick_clock = transition["kickoff_clock"]
@@ -200,7 +204,7 @@ class EmpiricalKickoffTransitionIndex:
         return EventResolution(
             event_type="kickoff",
             event_team=state.possession,
-            next_possession=transition["next_possession"],
+            next_possession=expected_receiving_team,
             next_yardline_100=transition["next_yardline_100"],
             elapsed_seconds=elapsed,
             next_phase=next_phase,
