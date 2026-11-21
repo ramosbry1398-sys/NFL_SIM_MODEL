@@ -78,6 +78,17 @@ def test_kickoff_maps_historical_receiver_role_to_simulated_opponent():
     assert result.next_possession not in {"HOME", "AWAY"}
 
 
+def test_missing_kickoff_posteam_is_not_misclassified_as_onside_recovery():
+    raw = _raw().iloc[:2].copy()
+    raw.loc[0, "posteam"] = None
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    assert index.audit["kickoff_posteam_missing"] == 1
+    assert index.audit["unexpected_next_possession"] == 0
+    assert index.supports(raw.iloc[0])
+    result = index.resolve(_state(), raw.iloc[0])
+    assert result.next_possession == "HOME"
+
+
 def test_kickoff_same_team_recovery_is_marked_unsupported():
     raw = _raw().iloc[:2].copy()
     raw.loc[1, "posteam"] = "AWAY"
