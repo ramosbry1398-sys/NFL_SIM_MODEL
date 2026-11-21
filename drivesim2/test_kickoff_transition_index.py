@@ -66,6 +66,23 @@ def test_kickoff_return_touchdown_and_wrong_next_team_fail_closed():
         index.resolve(_state(possession="HOME"), _raw().iloc[0])
 
 
+def test_kickoff_maps_historical_receiver_role_to_simulated_opponent():
+    index = EmpiricalKickoffTransitionIndex(_raw(), 2025, 2)
+    state = _state(home_team="PHI", away_team="DET", possession="PHI")
+    result = index.resolve(state, _raw().iloc[0])
+    assert result.next_possession == "DET"
+    assert result.next_possession not in {"HOME", "AWAY"}
+
+
+def test_kickoff_same_team_recovery_is_marked_unsupported():
+    raw = _raw().iloc[:2].copy()
+    raw.loc[1, "posteam"] = "AWAY"
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    assert index.audit["unexpected_next_possession"] == 1
+    with pytest.raises(KickoffTransitionError, match="unsupported_same_team_recovery"):
+        index.resolve(_state(), raw.iloc[0])
+
+
 def test_kickoff_period_boundary_consumes_remaining_clock_and_defers_scrimmage():
     raw = _raw().iloc[:2].copy()
     raw.loc[0, "qtr"] = 1
