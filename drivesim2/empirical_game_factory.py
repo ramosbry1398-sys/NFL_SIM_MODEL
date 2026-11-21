@@ -125,7 +125,7 @@ class EmpiricalGameBundle:
 
 
 _OUTCOME_POOL_REQUIRED = {
-    "season", "week", "game_id", "game_date", "posteam", "defteam",
+    "season", "week", "game_id", "play_id", "game_date", "posteam", "defteam",
     "action", "down_bucket", "distance_bucket", "field_bucket",
     "passer_player_id", "rusher_player_id", "pass_attempt", "rush_attempt", "sack",
     "complete_pass", "receiver_player_id", "rushing_yards",
@@ -133,8 +133,6 @@ _OUTCOME_POOL_REQUIRED = {
     "touchdown", "interception", "fumble_lost", "play_type",
 }
 
-# Provenance identifier only; the outcome sampler does not require it.
-_OUTCOME_POOL_OPTIONAL = {"play_id"}
 
 
 def _restore_rush_attempt_from_raw(
@@ -148,19 +146,24 @@ def _restore_rush_attempt_from_raw(
     Ambiguous or unmatched mappings fail closed; rusher IDs/yards are never
     used as substitutes for the official rush_attempt flag.
     """
-    if "rush_attempt" in scrimmage_pbp.columns:
+    targets = [column for column in ("rush_attempt", "play_id") if column not in scrimmage_pbp.columns]
+    if not targets:
         return scrimmage_pbp
     if raw_pbp is None:
-        return scrimmage_pbp
-    if "rush_attempt" not in raw_pbp.columns:
         raise ValueError(
-            "scrimmage_pbp is missing rush_attempt and raw_pbp has no official "
-            "rush_attempt field; rebuild the enriched archive from the canonical source"
+            "scrimmage_pbp is missing required source provenance fields "
+            f"{targets}; raw_pbp is required to restore them"
+        )
+    missing_raw = set(targets) - set(raw_pbp.columns)
+    if missing_raw:
+        raise ValueError(
+            "cannot restore scrimmage source provenance; raw_pbp is missing "
+            f"{sorted(missing_raw)}"
         )
 
     keys = [
         column for column in scrimmage_pbp.columns
-        if column in raw_pbp.columns and column != "rush_attempt"
+        if column in raw_pbp.columns and column not in targets
     ]
     required_identity = {"season", "week", "game_id", "posteam", "play_type"}
     if not required_identity.issubset(keys) or len(keys) < 10:
@@ -169,18 +172,23 @@ def _restore_rush_attempt_from_raw(
             f"(shared={len(keys)}, identity_missing={sorted(required_identity - set(keys))})"
         )
 
-    source = raw_pbp.loc[:, keys + ["rush_attempt"]].copy()
-    source["rush_attempt"] = pd.to_numeric(source["rush_attempt"], errors="coerce")
-
-    # Identical composite source records must agree on the official flag.
-    # Missing flags on unrelated raw events are harmless; matched rows are
-    # validated below before they can enter the empirical pool.
-    conflicts = source.groupby(keys, dropna=False, sort=False)["rush_attempt"].nunique(dropna=False)
-    if conflicts.gt(1).any():
+    required_identity = {"season", "week", "game_id", "posteam", "play_type"}
+    if not required_identity.issubset(keys) or len(keys) < 10:
         raise ValueError(
-            "cannot safely restore rush_attempt: duplicate raw PBP keys disagree "
-            f"({int(conflicts.gt(1).sum())} conflicting keys)"
+            "cannot safely restore source provenance: insufficient shared source columns "
+            f"(shared={len(keys)}, identity_missing={sorted(required_identity - set(keys))})"
         )
+
+    source = raw_pbp.loc[:, keys + targets].copy()
+    if "rush_attempt" in targets:
+        source["rush_attempt"] = pd.to_numeric(source["rush_attempt"], errors="coerce")
+    for target in targets:
+        conflicts = source.groupby(keys, dropna=False, sort=False)[target].nunique(dropna=False)
+        if conflicts.gt(1).any():
+            raise ValueError(
+                f"cannot safely restore {target}: duplicate raw PBP keys disagree "
+                f"({int(conflicts.gt(1).sum())} conflicting keys)"
+            )
     lookup = source.drop_duplicates(subset=keys, keep="first")
     restored = scrimmage_pbp.merge(
         lookup, on=keys, how="left", validate="many_to_one", indicator=True,
@@ -189,17 +197,23 @@ def _restore_rush_attempt_from_raw(
     unmatched = int(restored["_merge"].ne("both").sum())
     if unmatched:
         raise ValueError(
-            "cannot safely restore rush_attempt: "
+            "cannot safely restore source provenance: "
             f"{unmatched} enriched scrimmage rows did not match raw PBP"
         )
     restored = restored.drop(columns="_merge")
-    flags = pd.to_numeric(restored["rush_attempt"], errors="coerce")
-    if flags.isna().any() or not flags.isin([0, 1]).all():
-        raise ValueError(
-            "cannot safely restore rush_attempt: matched raw PBP rows contain "
-            "missing or non-binary official flags"
-        )
-    restored["rush_attempt"] = flags.astype("int8")
+    if "rush_attempt" in targets:
+        flags = pd.to_numeric(restored["rush_attempt"], errors="coerce")
+        if flags.isna().any() or not flags.isin([0, 1]).all():
+            raise ValueError(
+                "cannot safely restore rush_attempt: matched raw PBP rows contain "
+                "missing or non-binary official flags"
+            )
+        restored["rush_attempt"] = flags.astype("int8")
+    if "play_id" in targets:
+        ids = pd.to_numeric(restored["play_id"], errors="coerce")
+        if ids.isna().any():
+            raise ValueError("cannot safely restore play_id: matched raw PBP rows contain missing IDs")
+        restored["play_id"] = ids
     return restored
 
 
@@ -224,7 +238,7 @@ def _pregame_outcome_pool(
         raise ValueError("no pregame eligible scrimmage outcome rows remain")
     keep = [
         column for column in pool.columns
-        if column in (_OUTCOME_POOL_REQUIRED | _OUTCOME_POOL_OPTIONAL)
+        if column in _OUTCOME_POOL_REQUIRED
     ]
     return pool.loc[:, keep].copy()
 
