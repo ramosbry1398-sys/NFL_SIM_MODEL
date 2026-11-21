@@ -187,6 +187,7 @@ def _restore_rush_attempt_from_raw(
         source.index.is_unique
         and scrimmage_pbp.index.is_unique
         and not isinstance(raw_pbp.index, pd.RangeIndex)
+        and not isinstance(scrimmage_pbp.index, pd.RangeIndex)
         and scrimmage_pbp.index.isin(raw_pbp.index).all()
     )
     if index_is_provenance:
