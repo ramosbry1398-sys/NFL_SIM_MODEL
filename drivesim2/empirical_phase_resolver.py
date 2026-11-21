@@ -40,6 +40,7 @@ class KickoffSampleAudit:
     next_possession: str
     outcome_source: str
     outcome_n: int
+    rejected_unsupported: int = 0
 
 
 class EmpiricalPhaseResolver:
@@ -58,11 +59,13 @@ class EmpiricalPhaseResolver:
         self.kickoff_index = kickoff_index
         self.try_audit: list[TrySampleAudit] = []
         self.kickoff_audit: list[KickoffSampleAudit] = []
+        self.kickoff_rejections = 0
 
     def reset(self) -> None:
         """Clear per-game conversion and kickoff audit records."""
         self.try_audit.clear()
         self.kickoff_audit.clear()
+        self.kickoff_rejections = 0
 
     def __call__(
         self,
@@ -80,14 +83,30 @@ class EmpiricalPhaseResolver:
                 )
             # Kickoff source-team labels are ambiguous in the historical pool;
             # force league backoff and use the paired next live play for possession.
-            sampled = self.event_sampler.sample(
-                "kickoff", "__DRIVESIM2_LEAGUE__", rng
-            )
-            row = sampled.get("row")
-            if row is None:
-                raise EmpiricalPhaseResolverError(
-                    "empirical kickoff sample did not contain an outcome row"
+            # Draw from the original empirical distribution, rejecting only
+            # source rows whose paired continuation is explicitly unsupported.
+            # Rejected draws are removed from the event audit so it describes
+            # the actual event used by the simulator.
+            sampled = None
+            rejected = 0
+            for _ in range(100):
+                candidate = self.event_sampler.sample(
+                    "kickoff", "__DRIVESIM2_LEAGUE__", rng
                 )
+                row = candidate.get("row")
+                if row is not None and self.kickoff_index.supports(row):
+                    sampled = candidate
+                    break
+                if self.event_sampler.audit:
+                    self.event_sampler.audit.pop()
+                rejected += 1
+            self.kickoff_rejections += rejected
+            if sampled is None:
+                raise EmpiricalPhaseResolverError(
+                    "could not draw a supported kickoff continuation after 100 "
+                    f"rejections; rejected_total={self.kickoff_rejections}"
+                )
+            row = sampled["row"]
             resolution = self.kickoff_index.resolve(state, row)
             self.kickoff_audit.append(KickoffSampleAudit(
                 event_index=len(self.kickoff_audit),
@@ -95,6 +114,7 @@ class EmpiricalPhaseResolver:
                 next_possession=resolution.next_possession,
                 outcome_source=str(sampled.get("source", "unknown")),
                 outcome_n=int(sampled.get("n", 0)),
+                rejected_unsupported=rejected,
             ))
             return resolution
         if phase == "try":
