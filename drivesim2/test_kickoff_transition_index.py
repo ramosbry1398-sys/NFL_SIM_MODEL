@@ -62,8 +62,10 @@ def test_kickoff_return_touchdown_and_wrong_next_team_fail_closed():
     index = EmpiricalKickoffTransitionIndex(_raw(), 2025, 2)
     with pytest.raises(KickoffTransitionError, match="return_touchdown"):
         index.resolve(_state(), _raw().iloc[2])
-    with pytest.raises(KickoffTransitionError, match="not the opponent"):
-        index.resolve(_state(possession="HOME"), _raw().iloc[0])
+    # The source-game labels are not required to match the simulated teams;
+    # the receiver role is mapped to the current game's opponent.
+    mapped = index.resolve(_state(possession="HOME"), _raw().iloc[0])
+    assert mapped.next_possession == "AWAY"
 
 
 def test_kickoff_maps_historical_receiver_role_to_simulated_opponent():
