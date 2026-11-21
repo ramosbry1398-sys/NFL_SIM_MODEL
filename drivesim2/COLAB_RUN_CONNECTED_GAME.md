@@ -259,12 +259,6 @@ run_status = {
 (output_dir / "run_status.json").write_text(
     json.dumps(run_status, indent=2, default=str), encoding="utf-8"
 )
-if run_status["status"] == "failed_closed":
-    (output_dir / "exception_traceback.txt").write_text(
-        run_status.get("traceback", run_status.get("error", "unknown failure")),
-        encoding="utf-8",
-    )
-
 try:
     result = bundle.run(
         str(home_team), str(away_team), seed, simulation_id=0
@@ -306,7 +300,6 @@ except Exception as exc:
     )
     event_sample_audit = pd.DataFrame(bundle.event_sampler.audit)
     sampled_rows = pd.DataFrame(bundle.scrimmage_resolver.sampled_rows)
-    trace = pd.DataFrame()
 
 # Always preserve the partial/full outputs and the exact reason for any gate.
 statlines.to_csv(output_dir / "statlines.csv", index=False)
@@ -323,6 +316,11 @@ trace.to_csv(output_dir / "game_trace.csv", index=False)
 (output_dir / "run_status.json").write_text(
     json.dumps(run_status, indent=2, default=str), encoding="utf-8"
 )
+if run_status["status"] == "failed_closed":
+    (output_dir / "exception_traceback.txt").write_text(
+        run_status.get("traceback", run_status.get("error", "unknown failure")),
+        encoding="utf-8",
+    )
 
 if not statlines.empty:
     summary = summarize_statlines(statlines)
