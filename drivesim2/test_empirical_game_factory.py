@@ -68,18 +68,16 @@ def test_pregame_outcome_pool_requires_rush_attempt_before_filtering(missing_col
         factory._pregame_outcome_pool(source, 2025, 8)
 
 
-def test_pregame_outcome_pool_accepts_missing_optional_play_id(monkeypatch):
+def test_pregame_outcome_pool_rejects_missing_play_id_without_raw_provenance(monkeypatch):
     monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
     monkeypatch.setattr(factory, "_regular_season", lambda frame: frame)
     monkeypatch.setattr(factory, "_eligible_scrimmage_rows", lambda frame: frame)
 
     source = pd.DataFrame({
         column: [1] for column in factory._OUTCOME_POOL_REQUIRED
-    })
-    result = factory._pregame_outcome_pool(source, 2025, 8)
-
-    assert "play_id" not in result.columns
-    assert set(result.columns) == factory._OUTCOME_POOL_REQUIRED
+    }).drop(columns=["play_id"])
+    with pytest.raises(ValueError, match="play_id"):
+        factory._pregame_outcome_pool(source, 2025, 8)
 
 
 def test_pregame_outcome_pool_preserves_play_id_when_available(monkeypatch):
@@ -267,12 +265,14 @@ def test_restore_rush_attempt_from_raw_uses_exact_shared_source_fields():
         "rushing_yards": [4.0, 2.0],
     })
     raw = scrimmage.copy()
+    raw["play_id"] = [101.0, 102.0]
     raw["rush_attempt"] = [1, 0]
 
     restored = factory._restore_rush_attempt_from_raw(scrimmage, raw)
 
     assert restored["rush_attempt"].tolist() == [1, 0]
-    assert restored.drop(columns="rush_attempt").equals(scrimmage)
+    assert restored["play_id"].tolist() == [101.0, 102.0]
+    assert restored.drop(columns=["rush_attempt", "play_id"]).equals(scrimmage)
 
 
 def test_restore_rush_attempt_from_raw_fails_on_ambiguous_source_flags():
@@ -291,6 +291,7 @@ def test_restore_rush_attempt_from_raw_fails_on_ambiguous_source_flags():
         "rushing_yards": [4.0],
     })
     raw = pd.concat([scrimmage, scrimmage], ignore_index=True)
+    raw["play_id"] = [101.0, 101.0]
     raw["rush_attempt"] = [0, 1]
 
     with pytest.raises(ValueError, match="duplicate raw PBP keys disagree"):
@@ -313,7 +314,24 @@ def test_restore_rush_attempt_from_raw_fails_on_unmatched_scrimmage_row():
         "rushing_yards": [4.0],
     })
     raw = scrimmage.iloc[0:0].copy()
+    raw["play_id"] = pd.Series(dtype="float64")
     raw["rush_attempt"] = pd.Series(dtype="int64")
 
     with pytest.raises(ValueError, match="did not match raw PBP"):
+        factory._restore_rush_attempt_from_raw(scrimmage, raw)
+
+
+
+def test_restore_play_id_fails_when_shared_source_key_is_ambiguous():
+    scrimmage = pd.DataFrame({
+        "season": [2024], "week": [3], "game_id": ["G1"],
+        "game_date": ["2024-09-15"], "posteam": ["HOME"],
+        "defteam": ["AWAY"], "play_type": ["pass"], "down": [1.0],
+        "ydstogo": [10.0], "yardline_100": [50.0],
+        "passer_player_id": ["QB1"], "yards_gained": [8.0],
+    })
+    raw = pd.concat([scrimmage, scrimmage], ignore_index=True)
+    raw["play_id"] = [101.0, 102.0]
+    raw["rush_attempt"] = [0, 0]
+    with pytest.raises(ValueError, match="play_id.*duplicate raw PBP keys disagree"):
         factory._restore_rush_attempt_from_raw(scrimmage, raw)
