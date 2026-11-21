@@ -193,39 +193,30 @@ config = SimConfig(
     roster_lookback_weeks=10,
 )
 
-bundle = build_empirical_game_bundle_from_tables(
-    raw_pbp=raw_pbp,
-    scrimmage_pbp=scrimmage_pbp,
-    player_games=player_games,
-    player_team_week_position=player_team_week_position,
-    home_team=str(home_team),
-    away_team=str(away_team),
-    target_season=int(season),
-    target_week=int(week),
-    sim_config=config,
-    pregame_roster=None,
-    simulation_id=0,
-    min_event_sample=30,
-    game_date=str(game_date),
-)
-
-# Print pregame support counts before executing any simulated play.
-index_audits = {
-    "turnover": bundle.turnover_index.audit,
-    "kickoff": bundle.kickoff_index.audit,
-    "punt_field_goal": bundle.special_index.audit,
-}
-print("\nPREGAME TRANSITION INDEX AUDITS")
-print(json.dumps(index_audits, indent=2, default=str))
-
-# One simulation only. If an unsupported event is reached, capture partial
-# statlines and event-source audits instead of silently substituting a fallback.
+# Create the run folder and persist provenance BEFORE bundle construction.
+# A preflight/build failure is therefore a saved run, not a lost notebook error.
 seed = 20261120
 run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_{time.time_ns()}_seed{seed}"
 output_dir = (
-    research_root / "simulation_outputs" / "connected_game_v0_3_runs" / run_id
+    research_root / "simulation_outputs" / "connected_game_v0_4_runs" / run_id
 )
 output_dir.mkdir(parents=True, exist_ok=False)
+
+def empty_frame():
+    return pd.DataFrame()
+
+bundle = None
+index_audits = {}
+statlines = empty_frame()
+scrimmage_audit = empty_frame()
+special_audit = empty_frame()
+try_audit = empty_frame()
+kickoff_audit = empty_frame()
+event_sample_audit = empty_frame()
+sampled_rows = empty_frame()
+trace = empty_frame()
+summary = empty_frame()
+
 run_metadata = {
     "repository": REPO,
     "branch": BRANCH,
@@ -241,14 +232,7 @@ run_metadata = {
     "pandas": pd.__version__,
     "source_manifest": source_manifest,
     "loaded_modules": loaded_modules,
-    "runtime_objects": {
-        "bundle": type(bundle).__module__ + "." + type(bundle).__qualname__,
-        "loop": type(bundle.loop).__module__ + "." + type(bundle.loop).__qualname__,
-        "phase_resolver": type(bundle.resolver).__module__ + "." + type(bundle.resolver).__qualname__,
-        "kickoff_index": type(bundle.kickoff_index).__module__ + "." + type(bundle.kickoff_index).__qualname__,
-        "scrimmage_resolver": type(bundle.scrimmage_resolver).__module__ + "." + type(bundle.scrimmage_resolver).__qualname__,
-    },
-    "bundle_context_config": repr(bundle.context.config),
+    "runtime_objects": {},
     "input_files": {
         str(path): {
             "bytes": path.stat().st_size,
@@ -259,7 +243,10 @@ run_metadata = {
     "output_dir": str(output_dir),
 }
 run_status = {
-    "status": "running", "target": target, "seed": seed,
+    "status": "running",
+    "stage": "bundle_build",
+    "target": target,
+    "seed": seed,
     "git_commit_sha": GIT_COMMIT_SHA,
 }
 (output_dir / "run_metadata.json").write_text(
@@ -268,11 +255,53 @@ run_status = {
 (output_dir / "run_status.json").write_text(
     json.dumps(run_status, indent=2, default=str), encoding="utf-8"
 )
+
 try:
+    bundle = build_empirical_game_bundle_from_tables(
+        raw_pbp=raw_pbp,
+        scrimmage_pbp=scrimmage_pbp,
+        player_games=player_games,
+        player_team_week_position=player_team_week_position,
+        home_team=str(home_team),
+        away_team=str(away_team),
+        target_season=int(season),
+        target_week=int(week),
+        sim_config=config,
+        pregame_roster=None,
+        simulation_id=0,
+        min_event_sample=30,
+        game_date=str(game_date),
+    )
+
+    run_metadata["runtime_objects"] = {
+        "bundle": type(bundle).__module__ + "." + type(bundle).__qualname__,
+        "loop": type(bundle.loop).__module__ + "." + type(bundle.loop).__qualname__,
+        "phase_resolver": type(bundle.resolver).__module__ + "." + type(bundle.resolver).__qualname__,
+        "kickoff_index": type(bundle.kickoff_index).__module__ + "." + type(bundle.kickoff_index).__qualname__,
+        "scrimmage_resolver": type(bundle.scrimmage_resolver).__module__ + "." + type(bundle.scrimmage_resolver).__qualname__,
+    }
+    run_metadata["bundle_context_config"] = repr(bundle.context.config)
+    index_audits = {
+        "turnover": bundle.turnover_index.audit,
+        "kickoff": bundle.kickoff_index.audit,
+        "punt_field_goal": bundle.special_index.audit,
+    }
+    (output_dir / "run_metadata.json").write_text(
+        json.dumps(run_metadata, indent=2, default=str), encoding="utf-8"
+    )
+    (output_dir / "index_audits.json").write_text(
+        json.dumps(index_audits, indent=2, default=str), encoding="utf-8"
+    )
+
+    run_status["stage"] = "simulation"
+    (output_dir / "run_status.json").write_text(
+        json.dumps(run_status, indent=2, default=str), encoding="utf-8"
+    )
     result = bundle.run(
         str(home_team), str(away_team), seed, simulation_id=0
     )
     run_status["status"] = "completed"
+    run_status["stage"] = "complete"
     statlines = result.statlines
     scrimmage_audit = result.scrimmage_audit
     special_audit = result.special_audit
@@ -282,35 +311,44 @@ try:
     sampled_rows = pd.DataFrame(result.sampled_outcome_rows)
     trace = pd.DataFrame([asdict(step) for step in result.simulation.trace])
     run_status["final_state"] = asdict(result.simulation.final_state)
+
 except Exception as exc:
     run_status["status"] = "failed_closed"
+    run_status["failure_stage"] = run_status.get("stage")
     run_status["error"] = repr(exc)
     run_status["exception_type"] = type(exc).__name__
     run_status["traceback"] = traceback.format_exc()
-    run_status["last_event_index"] = getattr(bundle.loop, "last_event_index", None)
-    run_status["last_phase"] = getattr(bundle.loop, "last_phase", None)
-    last_state = getattr(bundle.loop, "last_state", None)
-    run_status["last_state"] = asdict(last_state) if last_state is not None else None
-    trace = pd.DataFrame([
-        asdict(step) for step in getattr(bundle.loop, "last_trace", ())
-    ])
-    statlines = bundle.scrimmage_resolver.statlines
-    scrimmage_audit = pd.DataFrame(
-        [asdict(item) for item in bundle.scrimmage_resolver.audit]
-    )
-    special_audit = pd.DataFrame(
-        [asdict(item) for item in bundle.scrimmage_resolver.special_audit]
-    )
-    try_audit = pd.DataFrame(
-        [asdict(item) for item in bundle.resolver.try_audit]
-    )
-    kickoff_audit = pd.DataFrame(
-        [asdict(item) for item in bundle.resolver.kickoff_audit]
-    )
-    event_sample_audit = pd.DataFrame(bundle.event_sampler.audit)
-    sampled_rows = pd.DataFrame(bundle.scrimmage_resolver.sampled_rows)
 
-# Always preserve the partial/full outputs and the exact reason for any gate.
+    if bundle is not None:
+        run_status["last_event_index"] = getattr(bundle.loop, "last_event_index", None)
+        run_status["last_phase"] = getattr(bundle.loop, "last_phase", None)
+        last_state = getattr(bundle.loop, "last_state", None)
+        run_status["last_state"] = asdict(last_state) if last_state is not None else None
+        trace = pd.DataFrame([
+            asdict(step) for step in getattr(bundle.loop, "last_trace", ())
+        ])
+        statlines = bundle.scrimmage_resolver.statlines.copy()
+        scrimmage_audit = pd.DataFrame(
+            [asdict(item) for item in bundle.scrimmage_resolver.audit]
+        )
+        special_audit = pd.DataFrame(
+            [asdict(item) for item in bundle.scrimmage_resolver.special_audit]
+        )
+        try_audit = pd.DataFrame(
+            [asdict(item) for item in bundle.resolver.try_audit]
+        )
+        kickoff_audit = pd.DataFrame(
+            [asdict(item) for item in bundle.resolver.kickoff_audit]
+        )
+        event_sample_audit = pd.DataFrame(bundle.event_sampler.audit)
+        sampled_rows = pd.DataFrame(bundle.scrimmage_resolver.sampled_rows)
+        index_audits = {
+            "turnover": bundle.turnover_index.audit,
+            "kickoff": bundle.kickoff_index.audit,
+            "punt_field_goal": bundle.special_index.audit,
+        }
+
+# Persist the run regardless of whether failure occurred during build or play.
 statlines.to_csv(output_dir / "statlines.csv", index=False)
 scrimmage_audit.to_csv(output_dir / "scrimmage_audit.csv", index=False)
 special_audit.to_csv(output_dir / "special_audit.csv", index=False)
