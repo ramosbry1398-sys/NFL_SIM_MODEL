@@ -104,22 +104,39 @@ def test_blocked_punt_recovered_by_kicking_team_uses_observed_down_distance():
     assert result.next_distance == 15
 
 
-def test_return_touchdown_and_wrong_team_labels_fail_closed():
+def test_return_touchdown_fails_closed_and_historical_team_labels_are_mapped():
     raw = _raw()
     raw.loc[0, "return_touchdown"] = 1
     index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
     with pytest.raises(SpecialTransitionError, match="return_touchdown"):
         index.resolve(_state(), raw.iloc[0], "punt", 5)
     index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
-    with pytest.raises(SpecialTransitionError, match="do not match current game state"):
-        index.resolve(_state(possession="AWAY"), _raw().iloc[0], "punt", 5)
+    result = index.resolve(
+        _state(home_team="PHI", away_team="DET", possession="PHI"),
+        _raw().iloc[0], "punt", 5,
+    )
+    assert result.event_team == "PHI"
+    assert result.next_possession == "DET"
 
 
-
-def test_made_field_goal_still_requires_current_offense_and_opponent_labels():
+def test_made_field_goal_maps_historical_offense_to_simulated_possession():
     index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
-    with pytest.raises(SpecialTransitionError, match="do not match current game state"):
-        index.resolve(_state(possession="AWAY"), _raw().iloc[2], "field_goal", 3)
+    result = index.resolve(
+        _state(home_team="PHI", away_team="DET", possession="PHI"),
+        _raw().iloc[2], "field_goal", 3,
+    )
+    assert result.scoring_team == "PHI"
+    assert result.next_possession == "PHI"
+
+
+def test_special_index_supports_only_resolvable_event_rows():
+    raw = _raw()
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    assert index.supports(raw.iloc[0], "punt")
+    assert index.supports(raw.iloc[2], "field_goal")
+    raw.loc[raw["game_id"].eq("FG_MISS"), "return_touchdown"] = 1
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    assert not index.supports(raw.loc[raw["game_id"].eq("FG_MISS")].iloc[0], "field_goal")
 
 
 
