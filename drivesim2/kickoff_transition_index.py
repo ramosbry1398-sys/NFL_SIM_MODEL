@@ -166,6 +166,15 @@ class EmpiricalKickoffTransitionIndex:
                 self.audit["unexpected_next_possession"] += 1
             self.audit["paired"] += 1
 
+    def supports(self, row: Any) -> bool:
+        """Whether a sampled kickoff has a validated pregame continuation."""
+        game_id = row.get("game_id")
+        play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
+        if pd.isna(game_id) or pd.isna(play_id):
+            return False
+        transition = self.transitions.get((str(game_id), str(float(play_id))))
+        return bool(transition is not None and transition.get("status") == "paired")
+
     def resolve(self, state: GameState, row: Any) -> EventResolution:
         game_id = row.get("game_id")
         play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
@@ -178,7 +187,12 @@ class EmpiricalKickoffTransitionIndex:
         status = transition["status"]
         if status != "paired":
             raise KickoffTransitionError(
-                f"sampled kickoff continuation is unsupported: {status}"
+                f"sampled kickoff continuation is unsupported: {status}; "
+                f"sampled_game_id={game_id!r}, "
+                f"kickoff_play_id={transition.get('kickoff_play_id')!r}, "
+                f"next_live_play_id={transition.get('next_live_play_id')!r}, "
+                f"kickoff_posteam={transition.get('kickoff_posteam')!r}, "
+                f"observed_next_possession={transition.get('next_possession')!r}"
             )
         expected_receiving_team = (
             state.away_team if state.possession == state.home_team else state.home_team
