@@ -149,6 +149,27 @@ class EmpiricalTurnoverTransitionIndex:
             }
             self.audit["paired"] += 1
 
+    def supports(self, row: Any, event_type: str) -> bool:
+        """Whether a sampled turnover has a paired historical continuation."""
+        if event_type not in {"interception", "fumble_lost"}:
+            return False
+        game_id = row.get("game_id")
+        play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
+        offense = row.get("posteam")
+        defense = row.get("defteam")
+        if (
+            pd.isna(game_id) or pd.isna(play_id)
+            or pd.isna(offense) or pd.isna(defense)
+            or str(offense) == str(defense)
+        ):
+            return False
+        transition = self.transitions.get((str(game_id), str(float(play_id)), event_type))
+        return bool(
+            transition is not None
+            and transition.get("status") == "paired"
+            and transition.get("next_possession") == str(defense)
+        )
+
     def resolve(
         self,
         state: GameState,
@@ -175,14 +196,20 @@ class EmpiricalTurnoverTransitionIndex:
             raise TurnoverTransitionError(
                 f"sampled {event_type} continuation is unsupported: {status}"
             )
-        offense = str(row.get("posteam"))
-        defense = str(row.get("defteam"))
+        offense = row.get("posteam")
+        defense = row.get("defteam")
         expected_opponent = (
             state.away_team if state.possession == state.home_team else state.home_team
         )
-        if offense != state.possession or defense != expected_opponent:
+        if (
+            pd.isna(offense) or pd.isna(defense)
+            or str(offense) == str(defense)
+            or transition.get("next_possession") != str(defense)
+        ):
             raise TurnoverTransitionError(
-                "sampled turnover teams do not match current game possession"
+                "historical turnover continuation does not map to the defending-team role: "
+                f"posteam={offense!r}, defteam={defense!r}, "
+                f"observed_next_possession={transition.get('next_possession')!r}"
             )
         if type(elapsed_seconds) is not int or elapsed_seconds < 0:
             raise TurnoverTransitionError("elapsed_seconds must be a non-negative integer")
@@ -192,7 +219,7 @@ class EmpiricalTurnoverTransitionIndex:
         return EventResolution(
             event_type=event_type,
             event_team=state.possession,
-            next_possession=transition["next_possession"],
+            next_possession=expected_opponent,
             next_yardline_100=transition["next_yardline_100"],
             elapsed_seconds=elapsed,
             next_phase=next_phase,
