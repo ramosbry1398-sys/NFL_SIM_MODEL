@@ -23,11 +23,10 @@ class KickoffTransitionError(RuntimeError):
 class EmpiricalKickoffTransitionIndex:
     """Pair pregame kickoff rows with the next live scrimmage row.
 
-    Kickoff row team labels are not used to infer the receiving team. The next
-    live scrimmage row supplies observed possession and field position; the
-    current game state validates that the next offense is the opponent of the
-    kicking team. Return touchdowns are blocked until their try/kickoff chain is
-    explicitly modeled.
+    The paired historical rows validate the receiver role and field position.
+    The historical team abbreviation is never copied into the simulated game;
+    the receiver role maps to the simulated opponent. Same-team recoveries and
+    return touchdowns remain blocked until their rules are explicitly modeled.
     """
 
     def __init__(
