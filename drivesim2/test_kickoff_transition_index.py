@@ -49,6 +49,8 @@ def test_kickoff_pairs_to_next_live_scrimmage_without_using_kickoff_team_labels(
     index = EmpiricalKickoffTransitionIndex(_raw(), 2025, 2)
     assert index.audit["paired"] == 1
     assert index.audit["return_touchdowns_blocked"] == 1
+    assert index.supports(_raw().iloc[0])
+    assert not index.supports(_raw().iloc[2])
     result = index.resolve(_state(), _raw().iloc[0])
     assert result.event_type == "kickoff"
     assert result.event_team == "AWAY"
@@ -81,6 +83,7 @@ def test_kickoff_same_team_recovery_is_marked_unsupported():
     raw.loc[1, "posteam"] = "AWAY"
     index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
     assert index.audit["unexpected_next_possession"] == 1
+    assert not index.supports(raw.iloc[0])
     with pytest.raises(KickoffTransitionError, match="unsupported_same_team_recovery"):
         index.resolve(_state(), raw.iloc[0])
 
