@@ -17,8 +17,12 @@ from google.colab import drive, userdata
 drive.mount("/content/gdrive")
 
 import base64
+import hashlib
 import json
+import platform
 import sys
+import time
+import traceback
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
@@ -33,10 +37,20 @@ token = userdata.get("GITHUB")
 if not token:
     raise RuntimeError("Colab secret GITHUB is missing; token value is not printed.")
 
+commit_response = requests.get(
+    f"https://api.github.com/repos/{REPO}/commits/{BRANCH}",
+    headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+    timeout=60,
+)
+commit_response.raise_for_status()
+GIT_COMMIT_SHA = commit_response.json()["sha"]
+
 headers = {
     "Authorization": f"Bearer {token}",
     "Accept": "application/vnd.github+json",
 }
+
+source_manifest = {}
 
 def github_bytes(path):
     response = requests.get(
@@ -46,7 +60,13 @@ def github_bytes(path):
     payload = response.json()
     if payload.get("encoding") != "base64":
         raise RuntimeError(f"Unexpected GitHub encoding for {path}")
-    return base64.b64decode(payload["content"])
+    content = base64.b64decode(payload["content"])
+    source_manifest[path] = {
+        "git_blob_sha": payload.get("sha"),
+        "sha256": hashlib.sha256(content).hexdigest(),
+        "bytes": len(content),
+    }
+    return content
 
 # Load the exact research-branch implementation into an isolated module folder.
 module_dir = Path("/content/drivesim2_connected")
@@ -75,10 +95,40 @@ for filename in modules:
     (module_dir / filename).write_bytes(
         github_bytes(f"drivesim2/{filename}")
     )
+# Remove any previously imported flat modules so the source loaded below is
+# exactly the branch snapshot just downloaded, not stale notebook state.
+for filename in modules:
+    sys.modules.pop(Path(filename).stem, None)
 sys.path.insert(0, str(module_dir))
 
 from drivesim2_empirical import SimConfig, summarize_statlines
 from empirical_game_factory import build_empirical_game_bundle_from_tables
+
+loaded_modules = {}
+for filename in modules:
+    module_name = Path(filename).stem
+    module = sys.modules.get(module_name)
+    if module is None or not getattr(module, "__file__", None):
+        raise RuntimeError(f"Expected source module was not loaded: {module_name}")
+    loaded_path = Path(module.__file__).resolve()
+    if loaded_path.parent != module_dir.resolve():
+        raise RuntimeError(
+            f"Stale/wrong module source for {module_name}: {loaded_path}"
+        )
+    loaded_modules[module_name] = {
+        "source_path": str(loaded_path),
+        "sha256": hashlib.sha256(loaded_path.read_bytes()).hexdigest(),
+        "module_file": module.__file__,
+    }
+
+# Hash inputs incrementally; this fingerprints the exact archives without
+# loading another full copy of the large raw PBP file into memory.
+def file_sha256(path, chunk_size=8 * 1024 * 1024):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 # Frozen research archive and exact full raw PBP source used by the event audits.
 research_root = Path("/content/gdrive/MyDrive/NFL_Model/drivesim_v1_research")
@@ -151,12 +201,51 @@ print(json.dumps(index_audits, indent=2, default=str))
 
 # One simulation only. If an unsupported event is reached, capture partial
 # statlines and event-source audits instead of silently substituting a fallback.
-output_dir = (
-    research_root / "simulation_outputs" / "connected_game_v0_2_smoke"
-)
-output_dir.mkdir(parents=True, exist_ok=True)
 seed = 20261120
-run_status = {"status": "not_started", "target": target, "seed": seed}
+run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_seed{seed}"
+output_dir = (
+    research_root / "simulation_outputs" / "connected_game_v0_3_runs" / run_id
+)
+output_dir.mkdir(parents=True, exist_ok=False)
+run_metadata = {
+    "repository": REPO,
+    "branch": BRANCH,
+    "git_commit_sha": GIT_COMMIT_SHA,
+    "target": target,
+    "seed": seed,
+    "simulation_id": 0,
+    "config": asdict(config),
+    "min_event_sample": 30,
+    "python": sys.version,
+    "platform": platform.platform(),
+    "numpy": np.__version__,
+    "pandas": pd.__version__,
+    "source_manifest": source_manifest,
+    "loaded_modules": loaded_modules,
+    "input_files": {
+        str(path): {
+            "bytes": path.stat().st_size,
+            "sha256": file_sha256(path),
+        }
+        for path in (raw_pbp_path, scrimmage_pbp_path, player_games_path, position_week_path)
+    },
+    "output_dir": str(output_dir),
+}
+run_status = {
+    "status": "running", "target": target, "seed": seed,
+    "git_commit_sha": GIT_COMMIT_SHA,
+}
+(output_dir / "run_metadata.json").write_text(
+    json.dumps(run_metadata, indent=2, default=str), encoding="utf-8"
+)
+(output_dir / "run_status.json").write_text(
+    json.dumps(run_status, indent=2, default=str), encoding="utf-8"
+)
+if run_status["status"] == "failed_closed":
+    (output_dir / "exception_traceback.txt").write_text(
+        run_status.get("traceback", run_status.get("error", "unknown failure")),
+        encoding="utf-8",
+    )
 
 try:
     result = bundle.run(
@@ -175,6 +264,15 @@ try:
 except Exception as exc:
     run_status["status"] = "failed_closed"
     run_status["error"] = repr(exc)
+    run_status["exception_type"] = type(exc).__name__
+    run_status["traceback"] = traceback.format_exc()
+    run_status["last_event_index"] = getattr(bundle.loop, "last_event_index", None)
+    run_status["last_phase"] = getattr(bundle.loop, "last_phase", None)
+    last_state = getattr(bundle.loop, "last_state", None)
+    run_status["last_state"] = asdict(last_state) if last_state is not None else None
+    trace = pd.DataFrame([
+        asdict(step) for step in getattr(bundle.loop, "last_trace", ())
+    ])
     statlines = bundle.scrimmage_resolver.statlines
     scrimmage_audit = pd.DataFrame(
         [asdict(item) for item in bundle.scrimmage_resolver.audit]
