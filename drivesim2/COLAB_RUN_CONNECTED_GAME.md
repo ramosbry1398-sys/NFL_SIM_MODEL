@@ -240,6 +240,14 @@ run_metadata = {
     "pandas": pd.__version__,
     "source_manifest": source_manifest,
     "loaded_modules": loaded_modules,
+    "runtime_objects": {
+        "bundle": type(bundle).__module__ + "." + type(bundle).__qualname__,
+        "loop": type(bundle.loop).__module__ + "." + type(bundle.loop).__qualname__,
+        "phase_resolver": type(bundle.resolver).__module__ + "." + type(bundle.resolver).__qualname__,
+        "kickoff_index": type(bundle.kickoff_index).__module__ + "." + type(bundle.kickoff_index).__qualname__,
+        "scrimmage_resolver": type(bundle.scrimmage_resolver).__module__ + "." + type(bundle.scrimmage_resolver).__qualname__,
+    },
+    "bundle_context_config": repr(bundle.context.config),
     "input_files": {
         str(path): {
             "bytes": path.stat().st_size,
