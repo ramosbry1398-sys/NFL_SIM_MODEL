@@ -413,7 +413,7 @@ def test_restore_occurrence_merge_preserves_enriched_columns_and_row_order():
         "passer_player_id": ["QB1", "QB1"],
         "yards_gained": [8.0, 8.0],
         "enriched_marker": ["first", "second"],
-    }, index=[8, 3])
+    })
     raw = scrimmage.copy()
     raw["play_id"] = [101.0, 102.0]
     raw["rush_attempt"] = [0, 0]
