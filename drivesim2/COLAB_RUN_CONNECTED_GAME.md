@@ -130,7 +130,8 @@ for filename in modules:
     }
 required_loaded = {
     "drivesim2_empirical", "game_loop", "empirical_phase_resolver",
-    "kickoff_transition_index", "empirical_game_factory",
+    "kickoff_transition_index", "special_transition_index",
+    "empirical_scrimmage_resolver", "empirical_game_factory",
 }
 missing_loaded = sorted(
     name for name in required_loaded
