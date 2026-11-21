@@ -410,6 +410,95 @@ def build_empirical_game_bundle(
     )
 
 
+def _restrict_profiles_to_matchup(
+    profiles: pd.DataFrame,
+    home_team: str,
+    away_team: str,
+) -> pd.DataFrame:
+    """Keep only eligible pregame profiles for the two teams in this game.
+
+    A player traded between the matchup teams can have historical rows for
+    both. In that case, retain the latest pregame team assignment; if the
+    latest assignment is tied, fail closed rather than assign the player to
+    an arbitrary team.
+    """
+    required = {"team", "player_id", "position"}
+    missing = required - set(profiles.columns)
+    if missing:
+        raise ValueError(
+            f"player profiles missing required columns: {sorted(missing)}"
+        )
+
+    home = str(home_team).strip().upper()
+    away = str(away_team).strip().upper()
+    if not home or not away or home == away:
+        raise ValueError("home_team and away_team must be distinct non-empty teams")
+
+    scoped = profiles.copy()
+    scoped["team"] = scoped["team"].astype("string").str.strip().str.upper()
+    scoped["player_id"] = scoped["player_id"].astype("string").str.strip()
+    scoped["position"] = scoped["position"].astype("string").str.strip().str.upper()
+    scoped = scoped.loc[
+        scoped["team"].isin([home, away])
+        & scoped["player_id"].notna()
+        & scoped["player_id"].ne("")
+        & scoped["position"].notna()
+        & scoped["position"].ne("")
+    ].copy()
+
+    missing_teams = [team for team in (home, away) if not scoped["team"].eq(team).any()]
+    if missing_teams:
+        raise ValueError(
+            "no eligible pregame player profiles for matchup team(s): "
+            f"{missing_teams}; refusing to construct an incomplete roster"
+        )
+
+    # _make_profiles groups by team and player. A player traded between these
+    # two teams can therefore appear twice; resolve only with an unambiguous
+    # latest pregame week, never with target-week participation.
+    duplicated = scoped["player_id"].duplicated(keep=False)
+    if duplicated.any():
+        if "last_week" not in scoped.columns:
+            ids = sorted(scoped.loc[duplicated, "player_id"].astype(str).unique())
+            raise ValueError(
+                "player IDs have multiple matchup-team profiles without "
+                f"last_week provenance: {ids[:10]}"
+            )
+        scoped["_profile_last_week"] = pd.to_numeric(
+            scoped["last_week"], errors="coerce"
+        )
+        if scoped.loc[duplicated, "_profile_last_week"].isna().any():
+            raise ValueError(
+                "cannot resolve multi-team player profiles: last_week is missing "
+                "or non-numeric"
+            )
+        keep_indices = []
+        for player_id, rows in scoped.loc[duplicated].groupby("player_id", sort=False):
+            latest = rows["_profile_last_week"].max()
+            latest_rows = rows.loc[rows["_profile_last_week"].eq(latest)]
+            if latest_rows["team"].nunique() != 1:
+                raise ValueError(
+                    "cannot resolve player team assignment: latest pregame week "
+                    f"is tied across matchup teams for player_id={player_id}"
+                )
+            keep_indices.append(latest_rows.index[0])
+        duplicate_ids = set(scoped.loc[duplicated, "player_id"].astype(str))
+        scoped = scoped.loc[
+            ~scoped["player_id"].astype(str).isin(duplicate_ids)
+        ].copy()
+        scoped = pd.concat([scoped, profiles.loc[keep_indices]], axis=0)
+        scoped["team"] = scoped["team"].astype("string").str.strip().str.upper()
+        scoped["player_id"] = scoped["player_id"].astype("string").str.strip()
+        scoped["position"] = scoped["position"].astype("string").str.strip().str.upper()
+        scoped = scoped.drop(columns=["_profile_last_week"], errors="ignore")
+
+    if scoped["player_id"].duplicated().any():
+        raise ValueError("matchup profiles contain duplicate player IDs after team resolution")
+    if set(scoped["team"].dropna().astype(str)) != {home, away}:
+        raise ValueError("matchup profile restriction did not retain both matchup teams")
+    return scoped.reset_index(drop=True)
+
+
 def build_empirical_game_bundle_from_tables(
     raw_pbp: pd.DataFrame,
     scrimmage_pbp: pd.DataFrame,
@@ -448,8 +537,13 @@ def build_empirical_game_bundle_from_tables(
         sim_cfg,
         pregame_roster,
     )
+    # The profile universe is matchup-scoped even when no explicit roster is
+    # supplied. This prevents zero-volume statlines for unrelated NFL teams.
+    home_team = str(home_team).strip().upper()
+    away_team = str(away_team).strip().upper()
+    profiles = _restrict_profiles_to_matchup(profiles, home_team, away_team)
     position_usage = {}
-    for team in (str(home_team), str(away_team)):
+    for team in (home_team, away_team):
         position_usage[team] = {
             "QB": _position_usage(
                 player_team_week_position, team, target_season, target_week,
