@@ -225,10 +225,14 @@ def _restore_rush_attempt_from_raw(
     conflicts = source.groupby(keys, dropna=False, sort=False)[targets].nunique(
         dropna=False
     ).gt(1).any(axis=1)
+    # Ignore raw duplicate groups absent from the enriched pool: they
+    # cannot make an enriched row ambiguous. Only compare multiplicities for
+    # conflicting keys that are actually represented in both frames.
     ambiguous_keys = conflicts[conflicts].index
-    if len(ambiguous_keys):
-        raw_n = source_counts.reindex(ambiguous_keys)
-        enriched_n = target_counts.reindex(ambiguous_keys).fillna(0)
+    represented_ambiguous_keys = ambiguous_keys.intersection(target_counts.index)
+    if len(represented_ambiguous_keys):
+        raw_n = source_counts.reindex(represented_ambiguous_keys)
+        enriched_n = target_counts.reindex(represented_ambiguous_keys)
         incomplete = raw_n.ne(enriched_n)
         if incomplete.any():
             examples = [
@@ -240,7 +244,7 @@ def _restore_rush_attempt_from_raw(
             ]
             raise ValueError(
                 "cannot safely restore source provenance: "
-                f"{int(incomplete.sum())} conflicting raw PBP keys are only "
+                f"{int(incomplete.sum())} represented conflicting raw PBP keys are only "
                 "partially represented in scrimmage_pbp; occurrence order "
                 f"cannot disambiguate them (examples={examples})"
             )
