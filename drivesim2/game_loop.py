@@ -97,6 +97,11 @@ class EmpiricalGameLoop:
         phase = "scrimmage"
         pending_phase: str | None = None
         trace: list[GameStep] = []
+        # Retain the last committed state/trace even if a resolver fails.
+        self.last_trace: tuple[GameStep, ...] = ()
+        self.last_state: GameState = state
+        self.last_phase: str = phase
+        self.last_event_index: int = -1
 
         for event_index in range(self.max_events):
             if phase == "kickoff" and state.period == 4 and state.seconds_remaining == 0:
@@ -135,7 +140,18 @@ class EmpiricalGameLoop:
             if phase not in _PHASE_EVENTS:
                 raise GameLoopError(f"unsupported game phase: {phase!r}")
 
-            resolution = resolver(state, phase, rng, self.context)
+            self.last_trace = tuple(trace)
+            self.last_state = state
+            self.last_phase = phase
+            self.last_event_index = event_index
+            try:
+                resolution = resolver(state, phase, rng, self.context)
+            except Exception:
+                self.last_trace = tuple(trace)
+                self.last_state = state
+                self.last_phase = phase
+                self.last_event_index = event_index
+                raise
             if not isinstance(resolution, EventResolution):
                 raise GameLoopError("resolver must return an EventResolution")
             if resolution.event_type not in _PHASE_EVENTS[phase]:
@@ -146,6 +162,10 @@ class EmpiricalGameLoop:
             try:
                 transition: EventTransition = apply_event_resolution(state, resolution)
             except EventTransitionError:
+                self.last_trace = tuple(trace)
+                self.last_state = state
+                self.last_phase = phase
+                self.last_event_index = event_index
                 raise
             state = transition.state
             phase_after = transition.next_phase
@@ -164,6 +184,10 @@ class EmpiricalGameLoop:
                 home_score=state.home_score,
                 away_score=state.away_score,
             ))
+            self.last_trace = tuple(trace)
+            self.last_state = state
+            self.last_phase = phase_after
+            self.last_event_index = event_index
             if state.seconds_remaining == 0 and phase_after in {
                 "scrimmage", "kickoff", "free_kick"
             }:
