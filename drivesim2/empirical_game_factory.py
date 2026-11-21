@@ -180,13 +180,12 @@ def _restore_rush_attempt_from_raw(
     if "rush_attempt" in targets:
         source["rush_attempt"] = pd.to_numeric(source["rush_attempt"], errors="coerce")
 
-    # A unique exact source index is stronger provenance than a natural-key
-    # join, but only use it when at least one frame retains a non-RangeIndex.
-    # Two default RangeIndexes can arise independently after reset_index().
+    # A non-RangeIndex on the enriched frame can preserve original raw-row
+    # labels after filtering. Two default RangeIndexes can arise independently
+    # after reset_index(), so never treat those alone as source provenance.
     index_is_provenance = (
         source.index.is_unique
         and scrimmage_pbp.index.is_unique
-        and not isinstance(raw_pbp.index, pd.RangeIndex)
         and not isinstance(scrimmage_pbp.index, pd.RangeIndex)
         and scrimmage_pbp.index.isin(raw_pbp.index).all()
     )
