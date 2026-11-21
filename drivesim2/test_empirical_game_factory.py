@@ -361,6 +361,27 @@ def test_restore_play_id_uses_preserved_filtered_raw_row_index():
     assert restored["rush_attempt"].tolist() == [0]
 
 
+
+def test_restore_ignores_conflicting_raw_keys_absent_from_enriched_pool():
+    enriched = pd.DataFrame({
+        "season": [2024], "week": [3], "game_id": ["G1"],
+        "game_date": ["2024-09-15"], "posteam": ["HOME"],
+        "defteam": ["AWAY"], "play_type": ["pass"], "down": [1.0],
+        "ydstogo": [10.0], "yardline_100": [50.0],
+        "passer_player_id": ["QB1"], "yards_gained": [8.0],
+    })
+    unrelated = enriched.copy()
+    unrelated["game_id"] = "G2"
+    raw = pd.concat([enriched, unrelated, unrelated], ignore_index=True)
+    raw["play_id"] = [101.0, 201.0, 202.0]
+    raw["rush_attempt"] = [0, 0, 0]
+
+    restored = factory._restore_rush_attempt_from_raw(enriched, raw)
+
+    assert restored["play_id"].tolist() == [101.0]
+    assert restored["rush_attempt"].tolist() == [0]
+
+
 def test_restore_play_id_fails_when_shared_source_key_is_ambiguous():
     scrimmage = pd.DataFrame({
         "season": [2024], "week": [3], "game_id": ["G1"],
