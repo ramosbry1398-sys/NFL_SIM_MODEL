@@ -54,7 +54,7 @@ source_manifest = {}
 
 def github_bytes(path):
     response = requests.get(
-        API + path, params={"ref": BRANCH}, headers=headers, timeout=60
+        API + path, params={"ref": GIT_COMMIT_SHA}, headers=headers, timeout=60
     )
     response.raise_for_status()
     payload = response.json()
@@ -108,18 +108,36 @@ loaded_modules = {}
 for filename in modules:
     module_name = Path(filename).stem
     module = sys.modules.get(module_name)
-    if module is None or not getattr(module, "__file__", None):
-        raise RuntimeError(f"Expected source module was not loaded: {module_name}")
+    if module is None:
+        loaded_modules[module_name] = {"loaded": False}
+        continue
+    if not getattr(module, "__file__", None):
+        raise RuntimeError(f"Loaded module has no source path: {module_name}")
     loaded_path = Path(module.__file__).resolve()
     if loaded_path.parent != module_dir.resolve():
         raise RuntimeError(
             f"Stale/wrong module source for {module_name}: {loaded_path}"
         )
+    loaded_sha256 = hashlib.sha256(loaded_path.read_bytes()).hexdigest()
+    expected_sha256 = source_manifest[f"drivesim2/{filename}"]["sha256"]
+    if loaded_sha256 != expected_sha256:
+        raise RuntimeError(f"Loaded source hash mismatch for {module_name}")
     loaded_modules[module_name] = {
+        "loaded": True,
         "source_path": str(loaded_path),
-        "sha256": hashlib.sha256(loaded_path.read_bytes()).hexdigest(),
+        "sha256": loaded_sha256,
         "module_file": module.__file__,
     }
+required_loaded = {
+    "drivesim2_empirical", "game_loop", "empirical_phase_resolver",
+    "kickoff_transition_index", "empirical_game_factory",
+}
+missing_loaded = sorted(
+    name for name in required_loaded
+    if not loaded_modules.get(name, {}).get("loaded")
+)
+if missing_loaded:
+    raise RuntimeError(f"Required DriveSim modules were not loaded: {missing_loaded}")
 
 # Hash inputs incrementally; this fingerprints the exact archives without
 # loading another full copy of the large raw PBP file into memory.
