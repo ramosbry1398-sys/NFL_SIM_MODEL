@@ -1,0 +1,56 @@
+# DriveSim 2 full-game readiness audit — 2026-12-03
+
+## Validation commit
+
+- Research branch: `research/drivesim2-adapter-preflight-v1`
+- Full-suite validation commit: `619725a77b257cea610ddecf73a4653d45ca5ccf`
+- GitHub Actions run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47160029879
+- Result: **313 passed, 0 failed, 0 skipped** in 25.46 seconds.
+- Connected-core structural/runtime gate: **PASS**.
+- Committed research archive profile: **PASS**.
+- CI evidence artifact (90-day retention): https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47160029879/artifacts/15752044927
+- Artifact SHA-256: `546f29b9edbd78f31f6a9b6b113400ca0c2c504d583f58ebdca7231e7e480a4d`
+
+The research workflow now runs pytest discovery across every `drivesim2` test module plus the root matchup-profile regression tests. It also executes the standalone connected-core gate and profiles the committed archive. Its path filter includes all `drivesim2/**` changes for both pushes and pull requests.
+
+## Supported paths covered by tests
+
+- Pregame context and opening possession/field-position initialization.
+- Situation-conditioned pass/run and special-event decisions.
+- Scrimmage state transitions, first downs, touchdowns, and turnover-on-downs.
+- Interception and lost-fumble continuation pairing and fail-closed behavior.
+- Punt and field-goal decision/outcome adapters, including observed next-live-play continuation logic.
+- Extra-point/two-point choice and conversion outcome transitions.
+- Kickoff pairing and next-possession/field-position continuation.
+- Play-clock sampling, period advancement, regulation end, event limits, and terminal game-state validation.
+- Matchup-only player profile restriction, missing-team rejection, and traded-player assignment.
+- Snap-share normalization, opportunity-share features, hierarchical player-allocation adjustment, and missing-history fallback.
+- Structural isolation from the legacy engine.
+
+These are automated unit/integration-contract tests. Passing them demonstrates that the tested contracts and supported transition paths behave as expected under the test fixtures. It does not establish empirical calibration or prove every real NFL game can complete.
+
+## Explicit blockers to a full NFL game-ready claim
+
+The current README and engine contracts deliberately fail closed for several game paths:
+
+1. **Safeties and free kicks:** no complete safety scoring + free-kick resolver path.
+2. **Defensive return touchdowns:** interception, fumble, punt, and kickoff return-TD paths are not implemented end-to-end.
+3. **Overtime:** tied regulation is rejected; no overtime policy or state transitions are implemented.
+4. **Special-teams player statlines:** kicker, punter, and returner stats are not accumulated.
+5. **Penalties:** a complete penalty decision/enforcement/replay/decline/offsetting path is not implemented.
+6. **Empirical archive validation:** next-live-play indexes have synthetic unit coverage but still need full raw-PBP archive audit and support-rate validation.
+
+These are not test failures; they are known unimplemented or unvalidated functionality. Do not weaken support thresholds, invent fallback transitions, or silently approximate these paths to make games finish.
+
+## Required before calling it full-game ready
+
+1. Implement and test the missing rule paths using explicit, source-backed historical semantics.
+2. Add end-to-end scripted full-game tests that force each implemented transition class through the shared game loop, not only isolated adapters.
+3. Run the connected empirical bundle on the frozen historical target and preserve its complete trace/statline/source audits.
+4. Run a predeclared multi-seed sample over the frozen manifest, reporting completion rate, unsupported-event rate, source support, clock/phase invariants, scoring/statline reconciliation, and exceptions.
+5. Independently inspect representative games with each rare special event and verify no target-game leakage.
+6. Keep all changes on the research branch until these gates pass.
+
+## Safety and scope
+
+No main-branch change, deployment, production database write, manifest modification, threshold relaxation, or 500-game batch was performed. The full historical simulation and multi-seed manifest evaluation still require the user's Google Drive/Colab raw PBP, enriched scrimmage PBP, and player-game archives; GitHub CI does not have those large local files.
