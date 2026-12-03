@@ -166,8 +166,8 @@ class EmpiricalKickoffTransitionIndex:
                 and str(historical_kicking_team) == str(historical_receiving_team)
             ):
                 self.transitions[key] = {
-                    "status": "unsupported_same_team_recovery",
                     **self.transitions[key],
+                    "status": "unsupported_same_team_recovery",
                 }
                 self.audit["unexpected_next_possession"] += 1
             else:
