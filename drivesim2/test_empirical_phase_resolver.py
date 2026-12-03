@@ -71,6 +71,9 @@ class _KickoffIndex:
     def __init__(self):
         self.rows = []
 
+    def supports(self, row):
+        return True
+
     def resolve(self, state, row):
         self.rows.append(row)
         from event_transitions import EventResolution
