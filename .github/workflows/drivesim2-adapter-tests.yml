@@ -61,6 +61,8 @@ on:
       - ".github/workflows/drivesim2-adapter-tests.yml"
   pull_request:
     paths:
+      - "drivesim2/**"
+      - "test_empirical_game_factory_profiles.py"
       - "drivesim2/drivesim2_empirical.py"
       - "drivesim2/test_drivesim2_empirical.py"
       - "drivesim2/profile_research_archive.py"
@@ -139,7 +141,7 @@ jobs:
         run: |
           set -o pipefail
           python ../drivesim2/test_engine_gate.py 2>&1 | tee ci_artifacts/engine_gate.log
-          python -m pytest -q --junitxml=ci_artifacts/pytest-results.xml 2>&1 | tee ci_artifacts/pytest.log
+          python -m pytest -q --junitxml=ci_artifacts/pytest-results.xml ../test_empirical_game_factory_profiles.py 2>&1 | tee ci_artifacts/pytest.log
       - name: Upload durable research test evidence
         if: always()
         uses: actions/upload-artifact@v4
