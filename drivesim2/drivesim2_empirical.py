@@ -489,6 +489,7 @@ def _choose_role_player(
             snap_share = np.where(valid_snap, snap_share, fallback_snap)
             player_weights *= np.sqrt(np.clip(snap_share, 0.0, 1.0))
 
+    pool["_allocation_weight"] = player_weights
     pool = pool.loc[player_weights > 0].copy()
     player_weights = player_weights[player_weights > 0]
     if pool.empty or player_weights.sum() <= 0:
@@ -516,7 +517,7 @@ def _choose_role_player(
         )["position"])
         within_position = pool.loc[pool["position"].astype("string").eq(chosen_position)]
         within_weights = pd.to_numeric(
-            within_position[weight_col], errors="coerce"
+            within_position["_allocation_weight"], errors="coerce"
         ).fillna(0.0).to_numpy(dtype=float)
         return _weighted_choice(within_position, within_weights, rng)
 
