@@ -112,6 +112,7 @@ def test_factory_connects_all_pregame_indexes_and_phase_resolvers(monkeypatch):
     scrimmage = pd.DataFrame({column: [1] for column in factory._OUTCOME_POOL_REQUIRED})
     profiles = pd.DataFrame([
         {"team": "HOME", "player_id": "QB1", "position": "QB"},
+        {"team": "AWAY", "player_id": "QB2", "position": "QB"},
     ])
     bundle = factory.build_empirical_game_bundle(
         raw, scrimmage, profiles, 2025, 8,
@@ -192,7 +193,7 @@ def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeyp
     args, kwargs = calls["build_args"]
     assert args[0] is raw
     assert args[1] is scrimmage
-    assert args[2] is profiles
+    assert set(args[2]["team"]) == {"HOME", "AWAY"}
     assert kwargs["simulation_id"] == 4
     assert kwargs["min_event_sample"] == 15
     assert kwargs["game_date"] == "2025-10-01"
