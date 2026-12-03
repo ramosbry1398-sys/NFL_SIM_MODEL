@@ -283,8 +283,25 @@ def _make_profiles(
         position=("_position", "last"),
         last_week=("_week_key", "max"),
         games=("player_id", "size"),
+        recency_weight_sum=("_recency_weight", "sum"),
         **{f"{col}_w": (f"_{col}_weighted", "sum") for col in metric_cols},
     ).reset_index()
+
+    # Weighted average offensive snap share is an explicit playing-time
+    # opportunity signal. nflverse-style sources may encode offense_pct as
+    # either 0-1 or 0-100; normalize it to 0-1 and fail closed on bad values.
+    if "offense_pct_w" in profiles.columns:
+        snap_share = pd.to_numeric(
+            profiles["offense_pct_w"], errors="coerce"
+        ) / pd.to_numeric(
+            profiles["recency_weight_sum"], errors="coerce"
+        ).replace(0, np.nan)
+        finite_snap = snap_share[np.isfinite(snap_share)]
+        if not finite_snap.empty and float(finite_snap.median()) > 1.0:
+            snap_share = snap_share / 100.0
+        profiles["snap_share_w"] = snap_share.clip(0.0, 1.0).fillna(0.0)
+    else:
+        profiles["snap_share_w"] = 0.0
 
     # Player-specific empirical play outcomes and role volume are derived only
     # from pregame PBP rows. The actual target-week player IDs are never sampled.
@@ -334,6 +351,22 @@ def _make_profiles(
         profiles["rusher_plays_w"] = 0.0
         profiles["targets_pbp_w"] = 0.0
 
+    # Convert raw weighted involvement into team opportunity shares. These
+    # shares are pregame-only and retain the same recency window as role usage.
+    for source_col, share_col in (
+        ("passer_plays_w", "passer_share_w"),
+        ("rusher_plays_w", "rush_share_w"),
+        ("targets_pbp_w", "target_share_w"),
+    ):
+        values = pd.to_numeric(profiles[source_col], errors="coerce").fillna(0.0)
+        team_totals = values.groupby(profiles["team"].astype("string")).transform("sum")
+        profiles[share_col] = np.divide(
+            values.to_numpy(dtype=float),
+            team_totals.to_numpy(dtype=float),
+            out=np.zeros(len(profiles), dtype=float),
+            where=team_totals.to_numpy(dtype=float) > 0,
+        )
+
     profiles["position"] = profiles["position"].map(_position)
     profiles["player_name"] = profiles["player_name"].fillna(profiles["player_id"])
     profiles["player_id"] = profiles["player_id"].astype("string")
@@ -360,7 +393,8 @@ def _make_profiles(
         for col in ("carries_w", "targets_w", "receptions_w", "passing_yards_w",
                     "rushing_yards_w", "receiving_yards_w", "offense_snaps_w",
                     "offense_pct_w", "passing_tds_w", "rushing_tds_w", "receiving_tds_w",
-                    "passer_plays_w", "rusher_plays_w", "targets_pbp_w", "games"):
+                    "passer_plays_w", "rusher_plays_w", "targets_pbp_w", "games",
+                    "snap_share_w", "passer_share_w", "rush_share_w", "target_share_w"):
             if col not in profiles:
                 profiles[col] = 0.0
             profiles[col] = pd.to_numeric(profiles[col], errors="coerce").fillna(0.0)
@@ -440,6 +474,21 @@ def _choose_role_player(
     player_weights = np.where(
         np.isfinite(player_weights) & (player_weights > 0), player_weights, 0.0
     )
+
+    # Opportunity-first allocation: retain demonstrated role volume as the
+    # primary signal, then temper it by playing-time share. The square-root
+    # modifier is deliberately conservative; it cannot overwhelm role usage.
+    # If snap-share history is unavailable, preserve the previous allocator.
+    if "snap_share_w" in pool.columns:
+        snap_share = pd.to_numeric(
+            pool["snap_share_w"], errors="coerce"
+        ).to_numpy(dtype=float)
+        valid_snap = np.isfinite(snap_share) & (snap_share > 0)
+        if valid_snap.any():
+            fallback_snap = float(np.median(snap_share[valid_snap]))
+            snap_share = np.where(valid_snap, snap_share, fallback_snap)
+            player_weights *= np.sqrt(np.clip(snap_share, 0.0, 1.0))
+
     pool = pool.loc[player_weights > 0].copy()
     player_weights = player_weights[player_weights > 0]
     if pool.empty or player_weights.sum() <= 0:
