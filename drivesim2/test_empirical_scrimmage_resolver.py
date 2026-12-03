@@ -139,6 +139,9 @@ class _TurnoverIndex:
     def __init__(self):
         self.calls = []
 
+    def supports(self, row, event_type):
+        return True
+
     def resolve(self, state, row, event_type, elapsed):
         self.calls.append((event_type, elapsed))
         return EventResolution(
@@ -262,6 +265,9 @@ class _SpecialSampler:
 
 
 class _SpecialIndex:
+    def supports(self, row, event):
+        return True
+
     def resolve(self, state, row, event, elapsed):
         from event_transitions import EventResolution
         return EventResolution(
