@@ -699,3 +699,30 @@ def test_outcome_sampler_fails_closed_when_no_field_position_compatible_pool():
             "NO_TEAM_HISTORY", "NO_DEFENSE_HISTORY", "run", 1, 10, 27,
             "UNKNOWN_RB", np.random.default_rng(101),
         )
+
+def test_opportunity_profiles_expose_team_shares_and_snap_share_without_leakage():
+    pbp, players, _, _, _ = _fixtures()
+    profiles = _make_profiles(
+        players, pbp, 2025, 11,
+        SimConfig(recent_weeks=8, roster_lookback_weeks=8),
+        roster=None,
+    )
+    for team, group in profiles.groupby("team"):
+        assert group["target_share_w"].sum() == pytest.approx(1.0)
+        assert group["rush_share_w"].sum() == pytest.approx(1.0)
+        assert group["passer_share_w"].sum() == pytest.approx(1.0)
+        assert group["snap_share_w"].between(0.0, 1.0).all()
+        assert group["snap_share_w"].eq(0.8).all()
+    assert set(profiles["team"]) == {"HOME", "AWAY"}
+
+
+def test_snap_share_missing_history_falls_back_to_zero_without_nan():
+    pbp, players, _, _, _ = _fixtures()
+    players = players.drop(columns=["offense_pct"])
+    profiles = _make_profiles(
+        players, pbp, 2025, 11,
+        SimConfig(recent_weeks=8, roster_lookback_weeks=8),
+        roster=None,
+    )
+    assert profiles["snap_share_w"].eq(0.0).all()
+    assert np.isfinite(profiles["snap_share_w"]).all()
