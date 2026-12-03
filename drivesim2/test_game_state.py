@@ -98,8 +98,10 @@ def test_period_advances_only_at_zero_and_regulation_end_is_explicit():
         period=4, seconds_remaining=0, home_score=10, away_score=7
     ))
     assert final_period.game_over is True
-    with pytest.raises(GameStateError, match="overtime policy"):
-        advance_period(_state(period=4, seconds_remaining=0, home_score=10, away_score=10))
+    overtime = advance_period(_state(period=4, seconds_remaining=0, home_score=10, away_score=10))
+    assert (overtime.period, overtime.seconds_remaining) == (5, 600)
+    assert overtime.overtime_first_possession == "HOME"
+    assert not overtime.game_over
     with pytest.raises(GameStateError, match="while time remains"):
         advance_period(_state(period=1, seconds_remaining=1))
 
@@ -112,7 +114,7 @@ def test_finish_game_is_explicit_and_terminal():
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"period": 0}, {"period": 5}, {"seconds_remaining": 901},
+    {"period": 0}, {"period": 6}, {"seconds_remaining": 901},
     {"down": 0}, {"down": 5}, {"distance": 0},
     {"yardline_100": 101}, {"yardline_100": 0}, {"distance": 11, "yardline_100": 10},
     {"possession": "OTHER"},
@@ -168,3 +170,35 @@ def test_play_clock_rejects_invalid_elapsed_seconds(seconds):
 def test_play_clock_cannot_start_after_period_expiry():
     with pytest.raises(GameStateError, match="after the period clock"):
         consume_play_clock(_state(seconds_remaining=0), 1)
+
+def test_overtime_clock_has_ten_minute_limit_and_tie_at_expiry_ends_game():
+    overtime = advance_period(_state(period=4, seconds_remaining=0, home_score=7, away_score=7))
+    assert overtime.period == 5 and overtime.seconds_remaining == 600
+    expired = advance_clock(overtime, 600)
+    final = advance_period(expired)
+    assert final.game_over
+    assert final.home_score == final.away_score == 7
+
+
+def test_overtime_possession_completion_requires_both_teams_in_order():
+    from game_state import complete_overtime_possession
+    from dataclasses import replace
+    overtime = advance_period(_state(period=4, seconds_remaining=0, home_score=7, away_score=7))
+    first_done = complete_overtime_possession(overtime)
+    assert first_done.overtime_first_possession_complete
+    with pytest.raises(GameStateError, match="other team"):
+        complete_overtime_possession(first_done)
+    second_turn = replace(first_done, possession="AWAY")
+    both_done = complete_overtime_possession(second_turn)
+    assert both_done.overtime_second_possession_complete
+    with pytest.raises(GameStateError, match="already complete"):
+        complete_overtime_possession(both_done)
+
+
+def test_overtime_metadata_and_clock_validation():
+    with pytest.raises(GameStateError, match="600"):
+        _state(period=5, seconds_remaining=601)
+    with pytest.raises(GameStateError, match="only valid"):
+        _state(period=4, overtime_first_possession="HOME")
+    with pytest.raises(GameStateError, match="before the first"):
+        _state(period=5, overtime_second_possession_complete=True)
