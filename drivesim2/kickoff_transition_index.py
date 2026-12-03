@@ -170,7 +170,8 @@ class EmpiricalKickoffTransitionIndex:
                     **self.transitions[key],
                 }
                 self.audit["unexpected_next_possession"] += 1
-            self.audit["paired"] += 1
+            else:
+                self.audit["paired"] += 1
 
     def supports(self, row: Any) -> bool:
         """Whether a sampled kickoff has a validated pregame continuation."""
