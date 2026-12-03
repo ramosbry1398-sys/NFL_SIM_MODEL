@@ -94,7 +94,8 @@ class EmpiricalPhaseResolver:
                     "kickoff", "__DRIVESIM2_LEAGUE__", rng
                 )
                 row = candidate.get("row")
-                if row is not None and self.kickoff_index.supports(row):
+                supports = getattr(self.kickoff_index, "supports", None)
+                if row is not None and (not callable(supports) or supports(row)):
                     sampled = candidate
                     break
                 if self.event_sampler.audit:
