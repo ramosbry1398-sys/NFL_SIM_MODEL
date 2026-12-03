@@ -726,3 +726,22 @@ def test_snap_share_missing_history_falls_back_to_zero_without_nan():
     )
     assert profiles["snap_share_w"].eq(0.0).all()
     assert np.isfinite(profiles["snap_share_w"]).all()
+
+def test_snap_share_changes_player_allocation_within_position_prior():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "WR_HIGH_USAGE_LOW_SNAP", "position": "WR",
+         "targets_pbp_w": 80.0, "snap_share_w": 0.25},
+        {"team": "HOME", "player_id": "WR_LOWER_USAGE_HIGH_SNAP", "position": "WR",
+         "targets_pbp_w": 20.0, "snap_share_w": 1.0},
+    ])
+    rng = np.random.default_rng(20261203)
+    selected = [
+        _choose_role_player(
+            profiles, "HOME", "REC", rng, position_usage={"WR": 1.0}
+        )["player_id"]
+        for _ in range(4000)
+    ]
+    counts = pd.Series(selected).value_counts(normalize=True)
+    # 80*sqrt(.25) versus 20*sqrt(1) gives 2:1 allocation.
+    assert counts["WR_HIGH_USAGE_LOW_SNAP"] == pytest.approx(2 / 3, abs=0.035)
+    assert counts["WR_LOWER_USAGE_HIGH_SNAP"] == pytest.approx(1 / 3, abs=0.035)
