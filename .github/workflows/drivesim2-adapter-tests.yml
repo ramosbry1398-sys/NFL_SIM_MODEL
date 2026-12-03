@@ -122,9 +122,26 @@ jobs:
           python-version: "3.11"
       - name: Install test dependencies
         run: python -m pip install --upgrade pip numpy pandas joblib pytest
+      - name: Prepare durable CI evidence directory
+        run: mkdir -p drivesim2/ci_artifacts
+      - name: Capture CI environment and commit
+        run: |
+          echo "commit=$(git rev-parse HEAD)" > drivesim2/ci_artifacts/environment.txt
+          python --version >> drivesim2/ci_artifacts/environment.txt
+          python -m pip freeze >> drivesim2/ci_artifacts/environment.txt
       - name: Profile committed research archive
         working-directory: drivesim2
-        run: python profile_research_archive.py
+        run: python profile_research_archive.py 2>&1 | tee ci_artifacts/profile_research_archive.log
       - name: Run research and empirical core tests
         working-directory: drivesim2
-        run: python -m pytest -q test_research_adapter.py test_drivesim2_empirical.py test_special_event_sampler.py test_target_pool_outcome_audit.py test_event_semantic_distribution_audit.py test_target_event_anomaly_audit.py test_turnover_transition_audit.py test_game_state.py test_event_transitions.py test_kickoff_transition_audit.py test_drive_decision_index.py test_empirical_clock.py test_opening_drive_index.py test_game_model_context.py test_game_loop.py test_scrimmage_outcome_adapter.py test_try_decision_index.py test_try_outcome_adapter.py test_empirical_scrimmage_resolver.py test_empirical_phase_resolver.py test_turnover_transition_index.py test_kickoff_transition_index.py test_special_transition_index.py test_empirical_game_factory.py
+        run: |
+          set -o pipefail
+          python -m pytest -q --junitxml=ci_artifacts/pytest-results.xml test_research_adapter.py test_drivesim2_empirical.py test_special_event_sampler.py test_target_pool_outcome_audit.py test_event_semantic_distribution_audit.py test_target_event_anomaly_audit.py test_turnover_transition_audit.py test_game_state.py test_event_transitions.py test_kickoff_transition_audit.py test_drive_decision_index.py test_empirical_clock.py test_opening_drive_index.py test_game_model_context.py test_game_loop.py test_scrimmage_outcome_adapter.py test_try_decision_index.py test_try_outcome_adapter.py test_empirical_scrimmage_resolver.py test_empirical_phase_resolver.py test_turnover_transition_index.py test_kickoff_transition_index.py test_special_transition_index.py test_empirical_game_factory.py ../test_empirical_game_factory_profiles.py 2>&1 | tee ci_artifacts/pytest.log
+      - name: Upload durable research test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drivesim2-research-ci-evidence-${{ github.sha }}
+          path: drivesim2/ci_artifacts/
+          if-no-files-found: warn
+          retention-days: 90
