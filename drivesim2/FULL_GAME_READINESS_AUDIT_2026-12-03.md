@@ -3,15 +3,16 @@
 ## Validation commit
 
 - Research branch: `research/drivesim2-adapter-preflight-v1`
-- Full-suite validation commit: `619725a77b257cea610ddecf73a4653d45ca5ccf`
-- GitHub Actions run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47160029879
-- Result: **313 passed, 0 failed, 0 skipped** in 25.46 seconds.
+- Full-suite validation commit: `831094ce44ee4c860b5524d83cde95e2f996d690`
+- GitHub Actions research run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47160295975
+- Connected-core gate run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47160295921
+- Result: **313 passed, 0 failed, 0 skipped** in 26.37 seconds.
 - Connected-core structural/runtime gate: **PASS**.
 - Committed research archive profile: **PASS**.
-- CI evidence artifact (90-day retention): https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47160029879/artifacts/15752044927
-- Artifact SHA-256: `546f29b9edbd78f31f6a9b6b113400ca0c2c504d583f58ebdca7231e7e480a4d`
+- CI evidence artifact (90-day retention): https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47160295975/artifacts/15752287934
+- Artifact SHA-256: `93a4a9b8734f30793756c034001ad488a92a74f14d5e65ff3bd2977206a3b081`
 
-The research workflow now runs pytest discovery across every `drivesim2` test module plus the root matchup-profile regression tests. It also executes the standalone connected-core gate and profiles the committed archive. Its path filter includes all `drivesim2/**` changes for both pushes and pull requests.
+The research workflow now runs pytest discovery across every `drivesim2` test module plus the root matchup-profile regression tests. It also executes the standalone connected-core gate and profiles the committed archive. Its path filter includes all `drivesim2/**` changes for both pushes and pull requests. This full-discovery workflow was run successfully on the audit-document commit itself.
 
 ## Supported paths covered by tests
 
