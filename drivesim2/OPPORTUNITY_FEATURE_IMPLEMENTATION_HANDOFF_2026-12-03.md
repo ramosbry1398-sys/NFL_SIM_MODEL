@@ -16,6 +16,9 @@ The opportunity-first work is committed on this branch. Relevant commits in chro
 - `5cc006d3278eeb0f94906da9f8e4050a9b4c9df6` — factory test fixture updated to supply both matchup teams.
 - `58130d9110adfd56b25a58869bd36a91124b17b5` — apply snap-share adjustment to hierarchical within-position allocation.
 - `9c8e4acc826f35fb941c27ac2fd7564c35e54e8d` — opportunity feature regression tests.
+- `d78b787b62f4e1973cf25f477e6509dacef3c2e3` — correct same-team kickoff recovery status precedence and factory test roster.
+- `a2dbd68405ffde8eeb4590affce2342edc9138b1` — latest code/test fix commit before CI evidence workflow enhancement.
+- `6a2fa7ce5e79d9d62d9cf9a7fdec3d2ec5966f50` — persist CI environment, archive profile, JUnit XML, and pytest log as 90-day workflow artifact.
 
 ## Implemented
 
@@ -40,9 +43,17 @@ The research branch now:
 
 ## Validation status
 
-GitHub Actions runs for the updated branch are the required next evidence. The run associated with commit `6b4443096ff3f0d5985ecbfdd99f790bb606f597` was observed in progress; it predates the final allocation-weight fix and final regression test commit. Do not treat it as validation of the latest commit.
+**GitHub Actions research suite passed:** 302 passed in 24.90 seconds on commit `6a2fa7ce5e79d9d62d9cf9a7fdec3d2ec5966f50`. The committed research archive profiling step also passed.
 
-The latest code commit at handoff is `9c8e4acc826f35fb941c27ac2fd7564c35e54e8d`. Confirm the research-test and connected-core workflow conclusions against this exact SHA before relying on CI.
+**Connected-core gate passed:** commit `a2dbd68405ffde8eeb4590affce2342edc9138b1`. The only subsequent commit before the passing research run changed the CI workflow to save test evidence; it did not change simulator source or tests.
+
+Durable evidence artifact (90-day retention):
+- Run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47159034828
+- Artifact: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47159034828/artifacts/15752941598
+- Contents: CI commit/Python/dependency record, archive-profile log, pytest console log, and JUnit XML.
+- Artifact SHA-256: `19be60ed78eb653ee37eb42e4690a97a383d2357d207a2407392c4f81f9f9260`
+
+The research workflow now saves these files on future runs as well.
 
 ## Not run from this environment
 
@@ -50,8 +61,7 @@ The full historical DET–PHI simulation and multi-seed 50-game manifest evaluat
 
 ## Return checklist
 
-1. Confirm CI results for latest commit `9c8e4acc826f35fb941c27ac2fd7564c35e54e8d`.
-2. In Colab, sync this exact research branch commit and verify the source SHA.
+1. In Colab, sync exact research branch commit `6a2fa7ce5e79d9d62d9cf9a7fdec3d2ec5966f50` and verify the source SHA.
 3. Run the frozen `2025_11_DET_PHI` target with seed `20261120` for deterministic before/after comparison, then a predeclared multi-seed batch.
 4. Save inputs, commit SHA, configuration, seeds, profile/share diagnostics, statlines, traces, source audits, exceptions, and output hashes in a new run directory. Do not overwrite the prior run.
 5. Evaluate player-level opportunity distributions and team-level totals separately. Do not promote based on arithmetic reconciliation alone.
