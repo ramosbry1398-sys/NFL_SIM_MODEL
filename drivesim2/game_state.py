@@ -29,6 +29,9 @@ class GameState:
     drive_id: int = 1
     plays_in_drive: int = 0
     game_over: bool = False
+    overtime_first_possession: str | None = None
+    overtime_first_possession_complete: bool = False
+    overtime_second_possession_complete: bool = False
 
     def __post_init__(self) -> None:
         integer_fields = (
@@ -40,6 +43,10 @@ class GameState:
                 raise GameStateError(f"{field_name} must be an integer")
         if type(self.game_over) is not bool:
             raise GameStateError("game_over must be a boolean")
+        if type(self.overtime_first_possession_complete) is not bool or type(self.overtime_second_possession_complete) is not bool:
+            raise GameStateError("overtime possession completion flags must be booleans")
+        if self.overtime_first_possession is not None and self.overtime_first_possession not in (self.home_team, self.away_team):
+            raise GameStateError("overtime_first_possession must be a game team or None")
         if not isinstance(self.home_team, str) or not isinstance(self.away_team, str):
             raise GameStateError("home_team and away_team must be strings")
         if not isinstance(self.possession, str):
@@ -48,10 +55,15 @@ class GameState:
             raise GameStateError("home_team and away_team must be distinct non-empty values")
         if self.possession not in (self.home_team, self.away_team):
             raise GameStateError("possession must be one of the two game teams")
-        if not 1 <= self.period <= 4:
-            raise GameStateError("period must be regulation period 1 through 4")
-        if not 0 <= self.seconds_remaining <= 900:
-            raise GameStateError("seconds_remaining must be between 0 and 900")
+        if not 1 <= self.period <= 5:
+            raise GameStateError("period must be between regulation periods 1 through 4 and overtime period 5")
+        period_limit = 600 if self.period == 5 else 900
+        if not 0 <= self.seconds_remaining <= period_limit:
+            raise GameStateError(f"seconds_remaining must be between 0 and {period_limit} for period {self.period}")
+        if self.period < 5 and (self.overtime_first_possession is not None or self.overtime_first_possession_complete or self.overtime_second_possession_complete):
+            raise GameStateError("overtime possession metadata is only valid in period 5")
+        if self.overtime_second_possession_complete and not self.overtime_first_possession_complete:
+            raise GameStateError("second overtime possession cannot complete before the first")
         if self.home_score < 0 or self.away_score < 0:
             raise GameStateError("scores cannot be negative")
         if not 1 <= self.down <= 4:
@@ -188,18 +200,43 @@ def award_points(state: GameState, scoring_team: str, points: int) -> GameState:
 
 
 def advance_period(state: GameState) -> GameState:
-    """Move to the next regulation period only after the current clock expires."""
+    """Advance regulation into a 10-minute regular-season overtime period.
+
+    Possession selection and the NFL both-teams-possession rule are explicit
+    caller responsibilities. Expiration of the single regular-season period
+    ends the game, including a tie.
+    """
     if state.game_over:
         raise GameStateError("game is already over")
     if state.seconds_remaining != 0:
         raise GameStateError("cannot advance period while time remains")
     if state.period == 4:
-        if state.home_score == state.away_score:
-            raise GameStateError(
-                "tied regulation requires an explicit overtime policy; overtime is not implemented"
-            )
+        if state.home_score != state.away_score:
+            return replace(state, game_over=True)
+        return replace(
+            state, period=5, seconds_remaining=600,
+            overtime_first_possession=state.possession,
+            overtime_first_possession_complete=False,
+            overtime_second_possession_complete=False,
+        )
+    if state.period == 5:
         return replace(state, game_over=True)
     return replace(state, period=state.period + 1, seconds_remaining=900)
+
+
+def complete_overtime_possession(state: GameState) -> GameState:
+    """Record a completed OT possession without inferring its outcome."""
+    if state.game_over or state.period != 5:
+        raise GameStateError("overtime possession completion requires an active overtime period")
+    if state.overtime_first_possession is None:
+        raise GameStateError("overtime opening possession must be explicit")
+    if not state.overtime_first_possession_complete:
+        return replace(state, overtime_first_possession_complete=True)
+    if state.overtime_second_possession_complete:
+        raise GameStateError("both overtime possessions are already complete")
+    if state.possession == state.overtime_first_possession:
+        raise GameStateError("second overtime possession must belong to the other team")
+    return replace(state, overtime_second_possession_complete=True)
 
 
 def finish_game(state: GameState) -> GameState:
