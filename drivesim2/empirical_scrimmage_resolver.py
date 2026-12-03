@@ -214,7 +214,8 @@ class EmpiricalScrimmageResolver:
             for _ in range(100):
                 candidate = self.special_event_sampler.sample(action, state.possession, rng)
                 candidate_row = candidate.get("row")
-                if candidate_row is not None and self.special_transition_index.supports(candidate_row, action):
+                supports = getattr(self.special_transition_index, "supports", None)
+                if candidate_row is not None and (not callable(supports) or supports(candidate_row, action)):
                     sampled = candidate
                     break
                 if self.special_event_sampler.audit:
@@ -295,7 +296,12 @@ class EmpiricalScrimmageResolver:
                 )
             if candidate_int or candidate_fumble:
                 kind = "interception" if candidate_int else "fumble_lost"
-                if self.turnover_index is None or not self.turnover_index.supports(candidate, kind):
+                if self.turnover_index is None:
+                    raise EmpiricalResolverError(
+                        f"turnover outcome requires an empirical transition index ({kind})"
+                    )
+                supports = getattr(self.turnover_index, "supports", None)
+                if callable(supports) and not supports(candidate, kind):
                     rejected_turnovers += 1
                     continue
             row, outcome_source, outcome_n = candidate, candidate_source, candidate_n
