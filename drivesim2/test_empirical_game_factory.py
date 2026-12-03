@@ -161,6 +161,7 @@ def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeyp
     roster = pd.DataFrame({"roster": [1]})
     profiles = pd.DataFrame([
         {"team": "HOME", "player_id": "QB1", "position": "QB"},
+        {"team": "AWAY", "player_id": "QB2", "position": "QB"},
     ])
     calls = {"position": []}
     monkeypatch.setattr(factory, "_pregame", lambda frame, season, week: frame)
