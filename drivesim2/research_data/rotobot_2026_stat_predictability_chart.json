@@ -1,0 +1,199 @@
+{
+  "source": {
+    "publisher": "RotoBot AI",
+    "title": "Which NFL betting stats actually matter?",
+    "season": 2026,
+    "scope": "every QB, RB, WR, TE and defense",
+    "source_type": "user-provided chart image",
+    "source_file": "8A246B15-89BB-49E5-9857-7AAF493AC124.jpeg",
+    "source_file_ref": "file_00000000289081f9afd0b85e2e856fae"
+  },
+  "methodology": {
+    "x_axis": "Predicts less (left) to predicts more (right)",
+    "y_axis": "Random week to week (bottom) to steady week to week (top)",
+    "predicts_definition": "How well the stat in Weeks 1–6 called Weeks 7–12.",
+    "steady_definition": "How well the stat repeated itself.",
+    "scale": "1.00 = perfect, 0 = no link.",
+    "sample_counts": {
+      "QBs": 27,
+      "RBs": 37,
+      "WRs/TEs": 117,
+      "defenses": 32
+    },
+    "notes": [
+      "Blitz rate and play-action rate scored by strength either way.",
+      "Spots approximate; numbers exact.",
+      "Chart says pulled live from RotoBot's database."
+    ]
+  },
+  "metrics": [
+    {
+      "code": "BLTZ",
+      "name": "Blitz rate",
+      "category": "Defense & scheme",
+      "predicts": 0.2,
+      "steady": 0.82
+    },
+    {
+      "code": "aDOT",
+      "name": "Average depth of target",
+      "category": "WR/TE",
+      "predicts": 0.17,
+      "steady": 0.68
+    },
+    {
+      "code": "PA",
+      "name": "Play-action rate",
+      "category": "QB",
+      "predicts": 0.21,
+      "steady": 0.63
+    },
+    {
+      "code": "AIR",
+      "name": "Air yards per game",
+      "category": "WR/TE",
+      "predicts": 0.68,
+      "steady": 0.78
+    },
+    {
+      "code": "TGT%",
+      "name": "Target share",
+      "category": "WR/TE",
+      "predicts": 0.7,
+      "steady": 0.79
+    },
+    {
+      "code": "SNAP",
+      "name": "RB snap share",
+      "category": "RB",
+      "predicts": 0.44,
+      "steady": 0.75
+    },
+    {
+      "code": "1ST",
+      "name": "First-read targets",
+      "category": "WR/TE",
+      "predicts": 0.7,
+      "steady": 0.65
+    },
+    {
+      "code": "AVG",
+      "name": "Season average",
+      "category": "Any prop",
+      "predicts": 0.66,
+      "steady": 0.66
+    },
+    {
+      "code": "RSH%",
+      "name": "Rush share",
+      "category": "RB",
+      "predicts": 0.52,
+      "steady": 0.6
+    },
+    {
+      "code": "L3",
+      "name": "Last 3 games",
+      "category": "Any prop",
+      "predicts": 0.59,
+      "steady": 0.6
+    },
+    {
+      "code": "YPRR",
+      "name": "Yards per route run",
+      "category": "WR/TE",
+      "predicts": 0.67,
+      "steady": 0.63
+    },
+    {
+      "code": "YAC",
+      "name": "YAC per catch",
+      "category": "WR/TE",
+      "predicts": -0.04,
+      "steady": 0.29
+    },
+    {
+      "code": "ATT",
+      "name": "Pass attempts",
+      "category": "QB",
+      "predicts": -0.03,
+      "steady": 0.3
+    },
+    {
+      "code": "CTCH",
+      "name": "Catch rate",
+      "category": "WR/TE",
+      "predicts": 0.14,
+      "steady": 0.35
+    },
+    {
+      "code": "PRES",
+      "name": "Pressure rate",
+      "category": "Defense & scheme",
+      "predicts": -0.28,
+      "steady": 0.15
+    },
+    {
+      "code": "YCO",
+      "name": "Yards after contact",
+      "category": "RB",
+      "predicts": 0.03,
+      "steady": 0.06
+    },
+    {
+      "code": "PYDS",
+      "name": "Pass yards allowed",
+      "category": "Defense & scheme",
+      "predicts": -0.1,
+      "steady": -0.1
+    },
+    {
+      "code": "HIT%",
+      "name": "Hit rate vs his line",
+      "category": "Any prop",
+      "predicts": -0.03,
+      "steady": -0.17
+    },
+    {
+      "code": "L1",
+      "name": "Last game",
+      "category": "Any prop",
+      "predicts": 0.44,
+      "steady": 0.39
+    },
+    {
+      "code": "RUND",
+      "name": "Yards per carry allowed",
+      "category": "Defense & scheme",
+      "predicts": 0.42,
+      "steady": 0.42
+    },
+    {
+      "code": "TD",
+      "name": "Touchdowns",
+      "category": "Any prop",
+      "predicts": 0.48,
+      "steady": 0.3
+    },
+    {
+      "code": "CMP%",
+      "name": "Completion %",
+      "category": "QB",
+      "predicts": 0.57,
+      "steady": 0.42
+    },
+    {
+      "code": "YPC",
+      "name": "Yards per carry",
+      "category": "RB",
+      "predicts": 0.44,
+      "steady": 0.22
+    },
+    {
+      "code": "10+",
+      "name": "10+ yard run rate",
+      "category": "RB",
+      "predicts": 0.5,
+      "steady": 0.28
+    }
+  ]
+}
