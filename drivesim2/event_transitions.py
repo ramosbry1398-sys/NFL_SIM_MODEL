@@ -122,6 +122,22 @@ def apply_event_resolution(
     elif resolution.scoring_team is not None:
         raise EventTransitionError("scoring_team must be None when no points are awarded")
 
+    if resolution.event_type == "free_kick" and not state.pending_free_kick:
+        raise EventTransitionError("free_kick requires a pending safety free kick")
+    if resolution.event_type != "free_kick" and state.pending_free_kick:
+        raise EventTransitionError("pending safety free kick must be resolved before another event")
+
+    return_td_types = {"interception", "fumble_lost", "punt", "kickoff", "free_kick"}
+    if resolution.event_type in return_td_types and resolution.points_awarded == 6:
+        if resolution.next_possession == state.possession:
+            raise EventTransitionError("return touchdown must transfer possession to the scoring team")
+        if resolution.scoring_team != resolution.next_possession:
+            raise EventTransitionError("return touchdown scorer must be the team gaining possession")
+        if resolution.next_phase != "try":
+            raise EventTransitionError("return touchdown must transition to the try phase")
+    elif resolution.event_type in return_td_types and resolution.next_phase == "try":
+        raise EventTransitionError("try phase after a return requires a six-point return touchdown")
+
     if resolution.event_type == "penalty":
         if resolution.next_down is None or resolution.next_distance is None:
             raise EventTransitionError(
@@ -187,6 +203,10 @@ def apply_event_resolution(
         )
 
     updated = advance_clock(state, resolution.elapsed_seconds)
+    if resolution.event_type == "safety":
+        updated = replace(updated, pending_free_kick=True)
+    elif resolution.event_type == "free_kick":
+        updated = replace(updated, pending_free_kick=False)
     if resolution.points_awarded:
         updated = award_points(updated, resolution.scoring_team, resolution.points_awarded)
 
