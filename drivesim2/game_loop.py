@@ -18,7 +18,7 @@ try:
         apply_event_resolution,
     )
     from game_model_context import EmpiricalGameContext
-    from game_state import GameState, GameStateError, advance_period, finish_game, opponent_of, start_overtime_kickoff
+    from game_state import GameState, GameStateError, advance_period, complete_overtime_possession, finish_game, opponent_of, start_overtime_kickoff
 except ImportError:
     from .event_transitions import (
         EventResolution, EventTransition, EventTransitionError,
@@ -175,6 +175,30 @@ class EmpiricalGameLoop:
                 raise
             state = transition.state
             phase_after = transition.next_phase
+            if resolution.overtime_opportunity_completed_by is not None:
+                try:
+                    state = complete_overtime_possession(
+                        state, resolution.overtime_opportunity_completed_by
+                    )
+                except GameStateError as exc:
+                    raise GameLoopError(
+                        f"invalid overtime opportunity completion: {exc}"
+                    ) from exc
+
+            # After both teams have had an opportunity, regular-season OT is
+            # sudden death: any subsequent score ends the game. A score during
+            # the second opportunity also ends the game if it leaves a leader.
+            if (
+                state.period == 5
+                and state.overtime_second_possession_complete
+                and state.home_score != state.away_score
+                and (
+                    resolution.points_awarded > 0
+                    or resolution.overtime_opportunity_completed_by is not None
+                )
+            ):
+                state = finish_game(state)
+                phase_after = "game_over"
             if phase_after == "period_end" and state.seconds_remaining != 0:
                 raise GameLoopError(
                     "resolver cannot end a period while game clock remains"
