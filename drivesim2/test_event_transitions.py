@@ -395,3 +395,38 @@ def test_safety_sets_pending_free_kick_and_only_free_kick_clears_it():
         next_yardline_100=75, next_phase="scrimmage",
     ))
     assert not free_kick.state.pending_free_kick
+
+
+
+def test_overtime_possession_ending_event_requires_explicit_opportunity_owner():
+    state = _state(
+        period=5, seconds_remaining=500,
+        overtime_first_possession="HOME",
+    )
+    with pytest.raises(EventTransitionError, match="requires explicit opportunity completion"):
+        apply_event_resolution(state, _resolution(
+            event_type="punt", next_possession="AWAY",
+            next_yardline_100=60, next_phase="scrimmage",
+        ))
+    result = apply_event_resolution(state, _resolution(
+        event_type="punt", next_possession="AWAY",
+        next_yardline_100=60, next_phase="scrimmage",
+        overtime_opportunity_completed_by="HOME",
+    ))
+    assert result.state.possession == "AWAY"
+
+
+def test_overtime_opportunity_completion_rejects_wrong_period_or_team():
+    state = _state(period=5, seconds_remaining=500, overtime_first_possession="HOME")
+    with pytest.raises(EventTransitionError, match="whose opportunity ended"):
+        apply_event_resolution(state, _resolution(
+            event_type="punt", next_possession="AWAY",
+            next_yardline_100=60, next_phase="scrimmage",
+            overtime_opportunity_completed_by="AWAY",
+        ))
+    with pytest.raises(EventTransitionError, match="only valid in period 5"):
+        apply_event_resolution(_state(), _resolution(
+            event_type="punt", next_possession="AWAY",
+            next_yardline_100=60, next_phase="scrimmage",
+            overtime_opportunity_completed_by="HOME",
+        ))
