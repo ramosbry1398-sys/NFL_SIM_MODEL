@@ -157,7 +157,7 @@ def test_overtime_turnover_completes_current_offense_opportunity():
     index = EmpiricalTurnoverTransitionIndex(_raw(), 2025, 2)
     state = _state(period=5, overtime_first_possession="HOME")
     result = index.resolve(state, _raw().iloc[0], "interception", 5)
-    assert result.overtime_opportunity_completed_by == "HOME"
+    assert result.overtime_possession_completed_by == "HOME"
 
 
 def test_turnover_maps_historical_offense_defense_roles_not_source_abbreviations():
