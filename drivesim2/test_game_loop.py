@@ -503,7 +503,7 @@ def test_overtime_does_not_end_after_first_team_scores():
 
     def resolver(state, phase, rng, context):
         calls.append((phase, state.possession))
-        if phase == "scrimmage":
+        if phase == "scrimmage" and state.possession == "HOME":
             return EventResolution(
                 event_type="field_goal", event_team="HOME",
                 next_possession="HOME", next_yardline_100=25,
