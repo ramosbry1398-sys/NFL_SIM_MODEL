@@ -430,3 +430,33 @@ def test_overtime_opportunity_completion_rejects_wrong_period_or_team():
             next_yardline_100=60, next_phase="scrimmage",
             overtime_opportunity_completed_by="HOME",
         ))
+
+
+
+def test_overtime_opening_possession_safety_by_kicking_team_ends_game_without_free_kick():
+    state = _state(
+        period=5, seconds_remaining=450,
+        overtime_first_possession="HOME",
+    )
+    result = apply_event_resolution(state, _resolution(
+        event_type="safety", event_team="HOME",
+        next_possession="HOME", next_yardline_100=25,
+        next_phase="game_over", points_awarded=2, scoring_team="AWAY",
+    ))
+    assert result.state.game_over
+    assert result.state.away_score == 2
+    assert result.state.pending_free_kick is False
+
+
+def test_overtime_safety_on_second_opportunity_still_requires_free_kick():
+    state = _state(
+        period=5, seconds_remaining=450, possession="AWAY",
+        overtime_first_possession="HOME",
+        overtime_first_possession_complete=True,
+    )
+    with pytest.raises(EventTransitionError, match="safety must lead"):
+        apply_event_resolution(state, _resolution(
+            event_type="safety", event_team="AWAY",
+            next_possession="AWAY", next_yardline_100=25,
+            next_phase="game_over", points_awarded=2, scoring_team="HOME",
+        ))
