@@ -126,3 +126,15 @@ This implementation does not resolve the archive-wide 83-versus-80 kickoff recov
 The special-transition resolver now rejects same-team punt and field-goal recoveries during overtime until the separate Rule 16 kicking-play opportunity state is implemented. The regular-season evidence-gated same-team punt recovery remains available when recovery-team and next-live-offense fields agree. Regression tests cover blocked punt/field-goal recovery rejection in overtime and a structured same-team punt recovery in overtime.
 
 This is a deliberate fail-closed guard, not completion of overtime kicking-play opportunity rules. No empirical special-teams batch or full-game simulation was run in GitHub CI because the large raw/enriched archives remain in the user's Colab/Drive environment.
+
+
+## 2026-12-04 overtime opening kickoff-return touchdown correction
+
+- Research code/test commit: `349c9118868f27f9959d7c5328e5ea429c23e0a4`.
+- Connected-core gate: PASS (run `47442041841`).
+- Full research suite: **346 passed, 0 failed, 0 skipped** (run `47442041843`; 17.63 seconds).
+- CI evidence artifact: `15896943260`; ZIP SHA-256: `bf2abe2ec8227e061e7dd18bf6fe0f03c7157325fb5d972a1a865290b98b1a17`.
+
+The shared game loop now recognizes a kickoff-return touchdown by the opening receiving team in regular-season overtime as an immediate game-ending score. It records completion of that team's initial opportunity and terminates without executing a try or a second kickoff. A scripted integration regression test drives the loop from tied regulation through the overtime kickoff and forces the return touchdown.
+
+This fixes a state-machine/rules contract only. The empirical kickoff transition index still blocks kickoff return touchdowns, so this does **not** enable empirical kickoff-return touchdown sampling, returner attribution, or complete overtime kicking-play opportunity tracking. No full-game empirical run or large batch was performed.
