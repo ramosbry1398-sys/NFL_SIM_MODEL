@@ -125,7 +125,7 @@ def apply_event_resolution(
 
     opportunity_end_events = {
         "field_goal", "punt", "interception", "fumble_lost",
-        "turnover_on_downs", "extra_point", "two_point", "safety",
+        "turnover_on_downs", "extra_point", "two_point",
     }
     if (
         state.period == 5
@@ -135,6 +135,17 @@ def apply_event_resolution(
     ):
         raise EventTransitionError(
             "overtime possession-ending event requires explicit opportunity completion metadata"
+        )
+    if (
+        state.period == 5
+        and not state.overtime_second_possession_complete
+        and resolution.event_type in {"kickoff", "free_kick"}
+        and resolution.points_awarded == 6
+        and resolution.next_phase == "try"
+        and resolution.overtime_opportunity_completed_by is None
+    ):
+        raise EventTransitionError(
+            "overtime kickoff/free-kick return touchdown requires explicit opportunity completion metadata"
         )
     if resolution.overtime_opportunity_completed_by is not None:
         if state.period != 5:
