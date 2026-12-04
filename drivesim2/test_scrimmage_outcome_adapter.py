@@ -146,7 +146,7 @@ def test_overtime_turnover_on_downs_completes_current_offense_opportunity():
         _row(yards_gained=3), "run", 5,
     )
     assert result.event_type == "turnover_on_downs"
-    assert result.overtime_opportunity_completed_by == "HOME"
+    assert result.overtime_possession_completed_by == "HOME"
 
 
 def test_offensive_touchdown_flag_must_match_play_type():
