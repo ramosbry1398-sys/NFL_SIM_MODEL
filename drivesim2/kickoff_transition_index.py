@@ -40,7 +40,7 @@ class EmpiricalKickoffTransitionIndex:
             raise ValueError("target_season and target_week must be integers")
         required = {
             "season", "week", "game_id", "play_id", "play_type", "posteam",
-            "return_touchdown", "yardline_100", "qtr", "game_seconds_remaining",
+            "return_touchdown", "own_kickoff_recovery", "yardline_100", "qtr", "game_seconds_remaining",
         }
         missing = required - set(raw_pbp.columns)
         if missing:
@@ -99,6 +99,7 @@ class EmpiricalKickoffTransitionIndex:
             "missing_next_live_play": 0,
             "invalid_next_spot": 0,
             "unexpected_next_possession": 0,
+            "own_kickoff_recoveries_blocked": 0,
             "kickoff_posteam_missing": 0,
         }
         for event in kickoffs.to_dict("records"):
@@ -151,16 +152,31 @@ class EmpiricalKickoffTransitionIndex:
                 ).iloc[0],
             }
             # Historical team IDs identify source-game roles only; never copy
-            # them into the simulated matchup. Same-team recoveries (onside
-            # kicks) are explicitly unsupported until their rules are modeled.
+            # them into the simulated matchup. The structured own-recovery
+            # flag is authoritative and blocks the event even when kickoff
+            # posteam is absent. Same-team continuations are also blocked.
+            own_recovery = bool(
+                pd.to_numeric(
+                    pd.Series([event.get("own_kickoff_recovery")]),
+                    errors="coerce",
+                ).fillna(0).eq(1).iloc[0]
+            )
             historical_kicking_team = event.get("posteam")
             historical_receiving_team = nxt.get("posteam")
-            # Kickoff rows commonly have no posteam in nflverse PBP. Missing
-            # posteam is not evidence of an onside recovery and must not cause
-            # the ordinary kickoff pool to be discarded. Only an explicit
-            # same-team source/continuation pair is flagged here.
-            if pd.isna(historical_kicking_team):
+            if own_recovery:
+                self.transitions[key] = {
+                    **self.transitions[key],
+                    "status": "unsupported_own_kickoff_recovery",
+                }
+                self.audit["own_kickoff_recoveries_blocked"] += 1
+                self.audit["unexpected_next_possession"] += 1
+            elif pd.isna(historical_kicking_team):
+                # Missing posteam is common in kickoff rows. It is only safe
+                # to accept as an ordinary kickoff when the structured own
+                # recovery flag is explicitly present and false (required
+                # above); absence of the flag fails at index construction.
                 self.audit["kickoff_posteam_missing"] += 1
+                self.audit["paired"] += 1
             elif (
                 pd.notna(historical_receiving_team)
                 and str(historical_kicking_team) == str(historical_receiving_team)
