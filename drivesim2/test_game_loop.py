@@ -101,7 +101,7 @@ def test_game_loop_fails_closed_when_resolver_never_ends_game():
 
 
 def test_game_loop_starts_overtime_kickoff_and_ends_tied_at_ten_minutes():
-    loop = EmpiricalGameLoop(_context(), max_events=10)
+    loop = EmpiricalGameLoop(_context(), max_events=20)
     seen = []
 
     def resolver(state, phase, rng, context):
@@ -333,7 +333,7 @@ def test_game_loop_skips_kickoff_after_game_winning_score_at_regulation_expiry()
     assert [step.event_type for step in result.trace] == ["touchdown", "extra_point"]
 
 
-def test_game_loop_fails_closed_on_tied_regulation_before_overtime_kickoff():
+def test_game_loop_starts_overtime_after_last_play_ties_regulation():
     class TiedRegulationContext:
         def initialize_game(self, home, away, rng):
             return GameState(
@@ -342,10 +342,13 @@ def test_game_loop_fails_closed_on_tied_regulation_before_overtime_kickoff():
                 period=4, home_score=20, away_score=26,
             ), {"source": "test"}
 
-    loop = EmpiricalGameLoop(TiedRegulationContext(), max_events=10)
+    loop = EmpiricalGameLoop(TiedRegulationContext(), max_events=20)
+    touchdown_done = False
 
     def resolver(state, phase, rng, context):
-        if phase == "scrimmage":
+        nonlocal touchdown_done
+        if phase == "scrimmage" and not touchdown_done:
+            touchdown_done = True
             return EventResolution(
                 event_type="touchdown", event_team=state.possession,
                 next_possession=state.possession, next_yardline_100=85,
