@@ -104,16 +104,9 @@ statline accumulation, turnovers, punts, field goals, kickoffs, and period
 advancement. Successful bundle runs return the game trace, player statlines,
 sampled outcome rows, and empirical-source/support audits.
 
-This is not yet a complete or calibrated game simulator. Return touchdowns
-(interception, fumble, punt, or kickoff), safeties/free kicks, and overtime
-remain fail-closed. The current statline accumulator covers QB/RB/receiver
-offense; punter, kicker, and returner statlines are not yet implemented.
+This is not yet a complete or calibrated game simulator. The shared transition layer now has tested contracts for safeties/free kicks, defensive return touchdowns, and a bounded overtime possession sequence. The empirical event samplers still fail closed for unsupported return-touchdown, free-kick, and special-teams continuation cases; overtime kicking-play opportunity rules are not independently tracked. The current statline accumulator covers QB/RB/receiver offense; punter, kicker, and returner statlines are not yet implemented.
 
-The next-live-play indexes are unit-tested against synthetic sequences. They
-still require a full audit against the frozen raw PBP archive before their
-empirical support and transition rates can be treated as validated model
-evidence. The kickoff source-pool audit remains descriptive and does not
-establish return-team field semantics by itself.
+The next-live-play indexes are unit-tested against synthetic sequences. A read-only raw-PBP inventory and a targeted special-teams row audit have been completed, but count reconciliation and row-level next-live pairing remain incomplete. The printed targeted examples show multiple recovery/return variants; they do not establish complete empirical support or authorize enabling unsupported transition classes. The kickoff source-pool audit remains descriptive and does not establish return-team field semantics by itself.
 
 The empirical statline core now also validates its configuration, derives
 first downs from simulated yards gained rather than historical first-down
