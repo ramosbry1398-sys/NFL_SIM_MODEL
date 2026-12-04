@@ -25,7 +25,7 @@ except ImportError:
         apply_event_resolution,
     )
     from .game_model_context import EmpiricalGameContext
-    from .game_state import GameState, GameStateError, advance_period, finish_game, opponent_of, start_overtime_kickoff
+    from .game_state import GameState, GameStateError, advance_period, complete_overtime_possession, finish_game, opponent_of, start_overtime_kickoff
 
 
 class GameLoopError(RuntimeError):
