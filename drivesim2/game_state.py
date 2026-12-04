@@ -239,6 +239,26 @@ def complete_overtime_possession(state: GameState) -> GameState:
     return replace(state, overtime_second_possession_complete=True)
 
 
+def start_overtime_kickoff(state: GameState, kicking_team: str) -> GameState:
+    """Set the explicit opening kickoff teams after the overtime coin toss."""
+    if state.game_over or state.period != 5 or state.seconds_remaining != 600:
+        raise GameStateError("overtime kickoff requires a newly started active period 5")
+    if kicking_team not in (state.home_team, state.away_team):
+        raise GameStateError("overtime kicking team must belong to this game")
+    receiving_team = opponent_of(state, kicking_team)
+    return replace(
+        state,
+        possession=kicking_team,
+        down=1,
+        distance=10,
+        yardline_100=75,
+        plays_in_drive=0,
+        overtime_first_possession=receiving_team,
+        overtime_first_possession_complete=False,
+        overtime_second_possession_complete=False,
+    )
+
+
 def finish_game(state: GameState) -> GameState:
     """Explicit terminal transition for a caller that has resolved game rules."""
     if state.game_over:
