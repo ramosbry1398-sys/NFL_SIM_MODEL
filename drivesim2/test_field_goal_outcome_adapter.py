@@ -70,6 +70,20 @@ def test_made_field_goal_at_period_expiry_keeps_kickoff_pending():
     assert result.next_phase == "kickoff"
 
 
+def test_overtime_field_goal_completes_current_offense_opportunity():
+    made = resolve_field_goal_outcome(
+        _state(period=5, overtime_first_possession="HOME"),
+        {"field_goal_result": "good"}, elapsed_seconds=5,
+    )
+    missed = resolve_field_goal_outcome(
+        _state(period=5, overtime_first_possession="HOME"),
+        {"field_goal_result": "missed"}, elapsed_seconds=5,
+        next_possession="AWAY", next_yardline_100=70,
+    )
+    assert made.overtime_opportunity_completed_by == "HOME"
+    assert missed.overtime_opportunity_completed_by == "HOME"
+
+
 def test_field_goal_adapter_rejects_unknown_result_and_invalid_spot():
     with pytest.raises(FieldGoalOutcomeError, match="unsupported"):
         resolve_field_goal_outcome(
