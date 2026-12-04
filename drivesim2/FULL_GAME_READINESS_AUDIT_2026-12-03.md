@@ -18,7 +18,9 @@ The research workflow now runs pytest discovery across every `drivesim2` test mo
 
 - Pregame context and opening possession/field-position initialization.
 - Situation-conditioned pass/run and special-event decisions.
-- Scrimmage state transitions, first downs, touchdowns, and turnover-on-downs.
+- Scrimmage state transitions, first downs, touchdowns, safeties, and turnover-on-downs.
+- Safety-triggered pending free-kick enforcement, including a free kick carried across a period boundary.
+- Defensive return-touchdown transition contracts for interceptions, fumbles, punts, kickoffs, and safety free kicks.
 - Interception and lost-fumble continuation pairing and fail-closed behavior.
 - Punt and field-goal decision/outcome adapters, including observed next-live-play continuation logic.
 - Extra-point/two-point choice and conversion outcome transitions.
@@ -36,7 +38,7 @@ The current README and engine contracts deliberately fail closed for several gam
 
 1. **Safeties and free kicks:** shared transitions now require a safety to create a pending free kick, and require that free kick to resolve before another event. Historical free-kick outcome/return sampling and full end-to-end coverage remain outstanding.
 2. **Defensive return touchdowns:** transition contracts now require interception, fumble, punt, kickoff, and free-kick return touchdowns to transfer possession to the scoring team and proceed to a try. Empirical event classification, return player attribution, and full end-to-end coverage remain outstanding.
-3. **Overtime:** tied regulation is rejected; no overtime policy or state transitions are implemented.
+3. **Overtime:** tied regulation now transitions to a 10-minute period and executes a seeded opening kickoff. The two-team possession-completion policy, opening-kickoff recovery edge cases, safety exception, and post-possession scoring/sudden-death policy are not yet integrated end-to-end. Do not claim overtime is complete.
 4. **Special-teams player statlines:** kicker, punter, and returner stats are not accumulated.
 5. **Penalties:** a complete penalty decision/enforcement/replay/decline/offsetting path is not implemented.
 6. **Empirical archive validation:** next-live-play indexes have synthetic unit coverage but still need full raw-PBP archive audit and support-rate validation.
@@ -45,7 +47,7 @@ These are not test failures; they are known unimplemented or unvalidated functio
 
 ## Required before calling it full-game ready
 
-1. Implement and test the missing rule paths using explicit, source-backed historical semantics.
+1. Complete and test the remaining rule paths using explicit, source-backed historical semantics; transition contracts alone do not authorize empirical event execution.
 2. Add end-to-end scripted full-game tests that force each implemented transition class through the shared game loop, not only isolated adapters.
 3. Run the connected empirical bundle on the frozen historical target and preserve its complete trace/statline/source audits.
 4. Run a predeclared multi-seed sample over the frozen manifest, reporting completion rate, unsupported-event rate, source support, clock/phase invariants, scoring/statline reconciliation, and exceptions.
