@@ -262,6 +262,11 @@ class EmpiricalSpecialTransitionIndex:
                 next_phase="kickoff",
                 points_awarded=3,
                 scoring_team=state.possession,
+                overtime_opportunity_completed_by=(
+                    state.possession
+                    if state.period == 5 and not state.overtime_second_possession_complete
+                    else None
+                ),
             )
         if status != "paired":
             raise SpecialTransitionError(
@@ -298,4 +303,13 @@ class EmpiricalSpecialTransitionIndex:
             next_yardline_100=transition["next_yardline_100"],
             elapsed_seconds=min(elapsed_seconds, state.seconds_remaining),
             next_phase="scrimmage",
+            overtime_opportunity_completed_by=(
+                state.possession
+                if (
+                    state.period == 5
+                    and not state.overtime_second_possession_complete
+                    and next_possession != state.possession
+                )
+                else None
+            ),
         )
