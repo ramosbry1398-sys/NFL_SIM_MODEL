@@ -201,4 +201,4 @@ def test_overtime_metadata_and_clock_validation():
     with pytest.raises(GameStateError, match="only valid"):
         _state(period=4, overtime_first_possession="HOME")
     with pytest.raises(GameStateError, match="before the first"):
-        _state(period=5, overtime_second_possession_complete=True)
+        _state(period=5, seconds_remaining=600, overtime_second_possession_complete=True)
