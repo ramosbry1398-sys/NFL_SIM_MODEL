@@ -285,6 +285,11 @@ class EmpiricalSpecialTransitionIndex:
             raise SpecialTransitionError(
                 f"sampled {event_type} continuation is unsupported: {status}"
             )
+        if state.period == 5 and transition["same_team_recovery"]:
+            raise SpecialTransitionError(
+                "same-team punt/field-goal recovery in overtime requires "
+                "separate kicking-play opportunity tracking"
+            )
         next_possession = state.possession if transition["same_team_recovery"] else expected_opponent
         if transition["same_team_recovery"]:
             down = transition["next_down"]
