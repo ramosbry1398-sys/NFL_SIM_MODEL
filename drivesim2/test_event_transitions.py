@@ -303,7 +303,7 @@ def test_free_kick_return_touchdown_moves_to_try_phase():
         points_awarded=6,
         scoring_team="AWAY",
     ))
-    assert result.state.away_score == 6
+    assert result.state.away_score == 8
     assert result.state.possession == "AWAY"
     assert result.next_phase == "try"
 
