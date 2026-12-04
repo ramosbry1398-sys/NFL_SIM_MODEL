@@ -448,15 +448,17 @@ def test_overtime_opening_possession_safety_by_kicking_team_ends_game_without_fr
     assert result.state.pending_free_kick is False
 
 
-def test_overtime_safety_on_second_opportunity_still_requires_free_kick():
+def test_overtime_safety_on_second_initial_possession_ends_game():
     state = _state(
         period=5, seconds_remaining=450, possession="AWAY",
         overtime_first_possession="HOME",
         overtime_first_possession_complete=True,
     )
-    with pytest.raises(EventTransitionError, match="safety must lead"):
-        apply_event_resolution(state, _resolution(
-            event_type="safety", event_team="AWAY",
-            next_possession="AWAY", next_yardline_100=25,
-            next_phase="game_over", points_awarded=2, scoring_team="HOME",
-        ))
+    result = apply_event_resolution(state, _resolution(
+        event_type="safety", event_team="AWAY",
+        next_possession="AWAY", next_yardline_100=25,
+        next_phase="game_over", points_awarded=2, scoring_team="HOME",
+    ))
+    assert result.state.game_over
+    assert result.state.home_score == 2
+    assert result.state.pending_free_kick is False
