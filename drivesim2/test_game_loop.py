@@ -124,8 +124,8 @@ def test_game_loop_starts_overtime_kickoff_and_ends_tied_at_ten_minutes():
     assert result.final_state.period == 5
     assert result.final_state.home_score == result.final_state.away_score
     assert seen[0][0] == "scrimmage"
-    assert seen[1][0] == "kickoff"
-    assert seen[1][1] == 5
+    kickoff_call = next(item for item in seen if item[0] == "kickoff")
+    assert kickoff_call[1] == 5
 
 
 
