@@ -131,6 +131,11 @@ def apply_event_resolution(
         state.period == 5
         and not state.overtime_second_possession_complete
         and resolution.event_type in opportunity_end_events
+        and (
+            resolution.event_type in {"extra_point", "two_point"}
+            or resolution.points_awarded > 0
+            or resolution.next_possession != state.possession
+        )
         and resolution.overtime_opportunity_completed_by is None
     ):
         raise EventTransitionError(
