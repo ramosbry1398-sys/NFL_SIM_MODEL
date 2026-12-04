@@ -382,7 +382,8 @@ def test_overtime_opening_kickoff_return_touchdown_ends_game_without_try():
     result = loop.run("HOME", "AWAY", 20261120, resolver)
     assert result.final_state.game_over
     assert result.final_state.period == 5
-    assert result.final_state.home_score + result.final_state.away_score == 26
+    assert result.final_state.home_score + result.final_state.away_score == 46
+    assert abs(result.final_state.home_score - result.final_state.away_score) == 6
     assert result.final_state.overtime_first_possession_complete
     assert not result.final_state.overtime_second_possession_complete
     assert calls == ["scrimmage", "kickoff"]
