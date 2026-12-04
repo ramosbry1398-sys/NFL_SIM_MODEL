@@ -68,3 +68,35 @@ No main-branch change, deployment, production database write, manifest modificat
 - Latest code validation: 339 tests passed; connected-core gate passed.
 - Read-only raw PBP inventory completed and source hash recorded above. No source data, manifest, production database, or deployment was modified.
 - The raw inventory is sufficient to design a targeted special-teams source audit, but not to authorize enabling unmodeled recovery/touch rules from aggregate counts alone.
+
+
+## 2026-12-04 targeted special-teams row audit
+
+A second read-only Colab audit was supplied on 2026-12-04. It reports 31,596 targeted rows from the same 603,827-row raw PBP archive and exports event/next-live-play columns to `targeted_special_teams_overtime_rows.csv.gz`. The printed excerpt contains event descriptions and category counts, but does not print the paired next-live-play fields; therefore it is not yet sufficient to authorize new transition behavior.
+
+Reported targeted category counts:
+- Kickoff own recoveries: 80.
+- Kickoff onside-or-recovery description matches: 19,773 (a broad description filter, not a count of onside attempts).
+- Punt blocked/muffed/touched/recovered description matches: 3,808.
+- Punt return touchdowns: 111.
+- Blocked-or-returned field goals: 293.
+- Field-goal return touchdowns: 0 in the dedicated category.
+- All return touchdowns: 943.
+- Overtime special-teams rows: 564.
+- Special-teams penalty rows: 6,024.
+
+Representative descriptions confirm distinct cases that must not be collapsed:
+- Kickoffs include onside kicks recovered by the receiving team, ordinary kickoffs recovered by the kicking team, and ordinary returns/touchbacks.
+- Punts include receiver muffs recovered by the receiver, muffs recovered by the kicking team, return fumbles recovered by the kicking team, return touchdowns, touchbacks, fair catches/downed punts, and penalties after the return.
+- Blocked field goals include recovery by the kicking team, recovery by the defending team, and defensive recovery touchdowns.
+
+The targeted output and earlier raw inventory have count differences that must be reconciled before interpreting these values as event frequencies: the earlier inventory reported 83 own-kickoff recoveries and 974 return touchdowns, while this targeted audit reports 80 and 943 respectively. These are audit/filter counts, not calibrated probabilities.
+
+No empirical transition was enabled from this output. In particular:
+1. Do not remove the kickoff same-team-recovery block until legal recovery type, receiving-team opportunity semantics, and the paired next-live-play role/spot are validated.
+2. Do not enable punt return TDs, punt muff/recovery variants, or blocked-FG returns from descriptions alone. Require structured player/team fields and paired next-live-play context, with separate handling for scoring and non-scoring outcomes.
+3. Do not infer field-goal return touchdown absence solely from the dedicated text/category filter; inspect the structured `return_touchdown`, `td_team`, and recovery fields for blocked-FG cases.
+4. Penalty enforcement remains fail-closed; the examples include post-return enforcement and between-down penalties, which need explicit enforcement semantics.
+5. Overtime kicking-play opportunity tracking remains separate from initial offensive possession completion and is still incomplete.
+
+A package-relative import audit also found that the fallback import block in `game_loop.py` omitted `complete_overtime_possession`. This was corrected on the research branch in commit `2bb8ab6e4f03875f0b9274bccafd5b3263f6f073`; the subsequent CI run is required before treating the correction as validated.
