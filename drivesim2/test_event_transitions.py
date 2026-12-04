@@ -100,11 +100,12 @@ def test_supported_event_types_accept_only_explicit_resolved_results(event_type,
         event_team="HOME",
         next_possession=next_possession,
         next_yardline_100=70,
-        next_phase="scrimmage" if next_possession == "AWAY" else "kickoff",
+        next_phase=("try" if points == 6 else ("scrimmage" if next_possession == "AWAY" else "kickoff")),
         points_awarded=points,
-        scoring_team="HOME" if points else None,
+        scoring_team=("AWAY" if points == 6 else ("HOME" if points else None)),
     ))
-    assert result.state.home_score == points
+    assert result.state.home_score == (points if points and event_type not in {"kickoff", "punt"} else 0)
+    assert result.state.away_score == (points if event_type in {"kickoff", "punt"} else 0)
     assert result.state.possession == next_possession
 
 
@@ -275,7 +276,11 @@ def test_safety_rejects_wrong_scoring_team_or_phase():
 
 
 def test_free_kick_after_safety_transfers_to_scoring_team():
-    result = apply_event_resolution(_state(), _resolution(
+    safety = apply_event_resolution(_state(), _resolution(
+        event_type="safety", next_possession="HOME", next_yardline_100=25,
+        next_phase="free_kick", points_awarded=2, scoring_team="AWAY",
+    ))
+    result = apply_event_resolution(safety.state, _resolution(
         event_type="free_kick",
         next_possession="AWAY",
         next_yardline_100=75,
@@ -286,7 +291,11 @@ def test_free_kick_after_safety_transfers_to_scoring_team():
 
 
 def test_free_kick_return_touchdown_moves_to_try_phase():
-    result = apply_event_resolution(_state(), _resolution(
+    safety = apply_event_resolution(_state(), _resolution(
+        event_type="safety", next_possession="HOME", next_yardline_100=25,
+        next_phase="free_kick", points_awarded=2, scoring_team="AWAY",
+    ))
+    result = apply_event_resolution(safety.state, _resolution(
         event_type="free_kick",
         next_possession="AWAY",
         next_yardline_100=98,
@@ -335,3 +344,54 @@ def test_ordinary_scrimmage_transition_cannot_change_possession():
             next_distance=10,
             next_phase="scrimmage",
         ))
+
+
+def test_free_kick_cannot_be_injected_without_a_prior_safety():
+    with pytest.raises(EventTransitionError, match="pending safety free kick"):
+        apply_event_resolution(_state(), _resolution(
+            event_type="free_kick", next_possession="AWAY",
+            next_yardline_100=75, next_phase="scrimmage",
+        ))
+
+
+@pytest.mark.parametrize("event_type", ["interception", "fumble_lost", "punt", "kickoff", "free_kick"])
+def test_return_touchdown_requires_scoring_team_to_gain_possession_and_try(event_type):
+    state = _state(pending_free_kick=(event_type == "free_kick"))
+    result = apply_event_resolution(state, _resolution(
+        event_type=event_type, next_possession="AWAY", next_yardline_100=98,
+        next_phase="try", points_awarded=6, scoring_team="AWAY",
+    ))
+    assert result.state.away_score == 6
+    assert result.state.possession == "AWAY"
+    assert result.next_phase == "try"
+    if event_type == "free_kick":
+        assert result.state.pending_free_kick is False
+
+
+@pytest.mark.parametrize("changes", [
+    {"next_possession": "HOME", "scoring_team": "AWAY"},
+    {"next_possession": "AWAY", "scoring_team": "HOME"},
+    {"next_possession": "AWAY", "scoring_team": "AWAY", "next_phase": "scrimmage"},
+])
+def test_return_touchdown_rejects_inconsistent_scorer_possession_or_phase(changes):
+    base = {
+        "event_type": "kickoff", "next_possession": "AWAY",
+        "next_yardline_100": 98, "next_phase": "try",
+        "points_awarded": 6, "scoring_team": "AWAY",
+    }
+    base.update(changes)
+    with pytest.raises(EventTransitionError):
+        apply_event_resolution(_state(), _resolution(**base))
+
+
+def test_safety_sets_pending_free_kick_and_only_free_kick_clears_it():
+    safety = apply_event_resolution(_state(), _resolution(
+        event_type="safety", next_possession="HOME", next_yardline_100=25,
+        next_phase="free_kick", points_awarded=2, scoring_team="AWAY",
+    ))
+    assert safety.state.pending_free_kick
+    free_kick = apply_event_resolution(safety.state, _resolution(
+        event_type="free_kick", next_possession="AWAY",
+        next_yardline_100=75, next_phase="scrimmage",
+    ))
+    assert not free_kick.state.pending_free_kick
