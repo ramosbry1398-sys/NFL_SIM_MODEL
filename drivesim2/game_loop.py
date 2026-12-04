@@ -18,14 +18,14 @@ try:
         apply_event_resolution,
     )
     from game_model_context import EmpiricalGameContext
-    from game_state import GameState, GameStateError, advance_period, finish_game, opponent_of
+    from game_state import GameState, GameStateError, advance_period, finish_game, opponent_of, start_overtime_kickoff
 except ImportError:
     from .event_transitions import (
         EventResolution, EventTransition, EventTransitionError,
         apply_event_resolution,
     )
     from .game_model_context import EmpiricalGameContext
-    from .game_state import GameState, GameStateError, advance_period, finish_game, opponent_of
+    from .game_state import GameState, GameStateError, advance_period, finish_game, opponent_of, start_overtime_kickoff
 
 
 class GameLoopError(RuntimeError):
@@ -112,11 +112,12 @@ class EmpiricalGameLoop:
                         opening_audit=opening_audit,
                         trace=tuple(trace),
                     )
-                raise GameLoopError(
-                    "tied regulation requires an explicit overtime policy"
-                )
+                state = advance_period(state)
+                kicking_team = state.home_team if int(rng.integers(0, 2)) == 0 else state.away_team
+                state = start_overtime_kickoff(state, kicking_team)
 
             if phase == "period_end":
+                previous_period = state.period
                 state = advance_period(state)
                 if state.game_over:
                     return GameSimulationResult(
@@ -124,7 +125,12 @@ class EmpiricalGameLoop:
                         opening_audit=opening_audit,
                         trace=tuple(trace),
                     )
-                phase = pending_phase or "scrimmage"
+                if previous_period == 4 and state.period == 5:
+                    kicking_team = state.home_team if int(rng.integers(0, 2)) == 0 else state.away_team
+                    state = start_overtime_kickoff(state, kicking_team)
+                    phase = "kickoff"
+                else:
+                    phase = pending_phase or "scrimmage"
                 pending_phase = None
                 continue
 
