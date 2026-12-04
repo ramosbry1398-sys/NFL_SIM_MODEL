@@ -127,6 +127,15 @@ def apply_event_resolution(
         "field_goal", "punt", "interception", "fumble_lost",
         "turnover_on_downs", "extra_point", "two_point",
     }
+    if (
+        state.period == 5
+        and not state.overtime_second_possession_complete
+        and resolution.event_type in opportunity_end_events
+        and resolution.overtime_opportunity_completed_by is None
+    ):
+        raise EventTransitionError(
+            "overtime possession-ending event requires explicit opportunity completion metadata"
+        )
     if resolution.overtime_opportunity_completed_by is not None:
         if state.period != 5:
             raise EventTransitionError("overtime opportunity completion is only valid in period 5")
