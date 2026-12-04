@@ -156,13 +156,18 @@ def test_overtime_special_events_complete_only_when_possession_ends():
     state = _state(period=5, overtime_first_possession="HOME")
     punt = index.resolve(state, _raw().iloc[0], "punt", 5)
     made_fg = index.resolve(state, _raw().iloc[2], "field_goal", 5)
-    blocked_punt = index.resolve(
-        _state(period=5, overtime_first_possession="HOME"),
-        _raw().loc[_raw()["game_id"].eq("PUNT_BLOCK")].iloc[0], "punt", 5,
-    )
     assert punt.overtime_possession_completed_by == "HOME"
     assert made_fg.overtime_possession_completed_by == "HOME"
-    assert blocked_punt.overtime_possession_completed_by is None
+    with pytest.raises(SpecialTransitionError, match="kicking-play opportunity tracking"):
+        index.resolve(
+            _state(period=5, overtime_first_possession="HOME"),
+            _raw().loc[_raw()["game_id"].eq("PUNT_BLOCK")].iloc[0], "punt", 5,
+        )
+    with pytest.raises(SpecialTransitionError, match="kicking-play opportunity tracking"):
+        index.resolve(
+            _state(period=5, overtime_first_possession="HOME"),
+            _raw().loc[_raw()["game_id"].eq("FG_BLOCK")].iloc[0], "field_goal", 5,
+        )
 
 
 def test_unknown_field_goal_result_isolated_to_that_sample():
@@ -280,3 +285,37 @@ def test_punt_same_team_recovery_requires_recovery_team_to_match_next_offense():
     assert not index.supports(sampled, "punt")
     with pytest.raises(SpecialTransitionError, match="unexpected_next_possession"):
         index.resolve(_state(), sampled, "punt", 6)
+
+
+
+def test_same_team_punt_recovery_is_blocked_in_overtime_until_opportunity_tracking():
+    raw = _raw()
+    event = raw.loc[raw["game_id"].eq("PUNT")].iloc[0].to_dict()
+    event.update({
+        "game_id": "PUNT_RECOVERED_BY_KICKING_TEAM_OT",
+        "punt_blocked": 0,
+        "fumble_recovery_1_team": "HOME",
+    })
+    next_play = raw.loc[raw["game_id"].eq("PUNT")].iloc[1].to_dict()
+    next_play.update({
+        "game_id": "PUNT_RECOVERED_BY_KICKING_TEAM_OT",
+        "posteam": "HOME",
+        "defteam": "AWAY",
+        "yardline_100": 55,
+        "down": 1,
+        "ydstogo": 10,
+    })
+    fixture = pd.concat([raw, pd.DataFrame([event, next_play])], ignore_index=True)
+    index = EmpiricalSpecialTransitionIndex(fixture, 2025, 2)
+    sampled = fixture.loc[
+        fixture["game_id"].eq("PUNT_RECOVERED_BY_KICKING_TEAM_OT")
+        & fixture["play_type"].eq("punt")
+    ].iloc[0]
+    assert index.supports(sampled, "punt")
+    with pytest.raises(SpecialTransitionError, match="kicking-play opportunity tracking"):
+        index.resolve(
+            _state(period=5, overtime_first_possession="HOME"),
+            sampled,
+            "punt",
+            5,
+        )
