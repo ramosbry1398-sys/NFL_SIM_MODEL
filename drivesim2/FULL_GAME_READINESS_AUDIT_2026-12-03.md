@@ -3,14 +3,14 @@
 ## Validation commit
 
 - Research branch: `research/drivesim2-adapter-preflight-v1`
-- Latest full-suite validation: branch head `a58a710357f8872023044dbff646c25083be4c85` (CI run head SHA).
-- GitHub Actions research run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47429240920
-- Connected-core gate run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47429240913
-- Result: **339 passed, 0 failed, 0 skipped** in 32.94 seconds.
+- Latest full-suite code validation: commit `7274cbe2c40b901b0eefd8d4444afbf7682eb244` (later documentation-only commits do not change the tested code).
+- GitHub Actions research run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47446829265
+- Connected-core gate run: https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47446829194
+- Result: **355 passed, 0 failed, 0 skipped** in 38.78 seconds.
 - Connected-core structural/runtime gate: **PASS**.
 - Committed research archive profile: **PASS**.
-- CI evidence artifact (90-day retention): https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47429240920/artifacts/15892346850
-- Artifact SHA-256: `6ee3878bc8e05162f830c73f657b915e7d21e60377ac6a413d307925bf1923dc`
+- CI evidence artifact (90-day retention): https://github.com/ramosbry1398-sys/NFL_SIM_MODEL/actions/runs/47446829265/artifacts/15899688315
+- Artifact SHA-256: `65b10a385a6a3e3acc0724787ca5a7463b4aaca596d2f3f14c31bf38b46ddc75`
 
 Earlier validation checkpoints remain in Git history; the latest result above supersedes the 327-test checkpoint.
 
