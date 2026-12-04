@@ -279,6 +279,67 @@ def test_game_loop_integrates_empirical_try_choice_and_try_outcome():
 
 
 
+def test_game_loop_executes_safety_free_kick_before_next_scrimmage():
+    loop = EmpiricalGameLoop(_context(), max_events=10)
+    calls = []
+
+    def resolver(state, phase, rng, context):
+        calls.append(phase)
+        if phase == "scrimmage":
+            return EventResolution(
+                event_type="safety",
+                event_team=state.possession,
+                next_possession=state.possession,
+                next_yardline_100=state.yardline_100,
+                elapsed_seconds=5,
+                next_phase="free_kick",
+                points_awarded=2,
+                scoring_team=opponent(state),
+            )
+        if phase == "free_kick":
+            assert state.pending_free_kick
+            return EventResolution(
+                event_type="free_kick",
+                event_team=state.possession,
+                next_possession=opponent(state),
+                next_yardline_100=75,
+                elapsed_seconds=8,
+                next_phase="scrimmage",
+            )
+        if phase == "scrimmage":
+            raise AssertionError("safety must resolve to free kick before scrimmage")
+        raise AssertionError(f"unexpected phase: {phase}")
+
+    # Stop after the free kick with an explicit game-over transition on the
+    # receiving team's first scrimmage event; this keeps the test bounded.
+    original = resolver
+    def terminal_resolver(state, phase, rng, context):
+        if phase == "scrimmage" and calls.count("scrimmage") >= 1:
+            calls.append(phase)
+            return EventResolution(
+                event_type="scrimmage",
+                event_team=state.possession,
+                next_possession=state.possession,
+                next_yardline_100=state.yardline_100,
+                elapsed_seconds=state.seconds_remaining,
+                next_phase="period_end",
+                next_down=state.down,
+                next_distance=state.distance,
+            )
+        return original(state, phase, rng, context)
+
+    result = loop.run("HOME", "AWAY", 20261204, terminal_resolver)
+    assert calls == ["scrimmage", "free_kick", "scrimmage"]
+    assert [step.event_type for step in result.trace] == [
+        "safety", "free_kick", "scrimmage"
+    ]
+    assert result.trace[0].phase_after == "free_kick"
+    assert result.trace[1].phase_after == "scrimmage"
+    assert not result.final_state.pending_free_kick
+    assert result.final_state.game_over
+    assert result.final_state.home_score + result.final_state.away_score == 2
+
+
 def test_game_loop_rejects_period_end_before_clock_expires():
     loop = EmpiricalGameLoop(_context(), max_events=2)
 
