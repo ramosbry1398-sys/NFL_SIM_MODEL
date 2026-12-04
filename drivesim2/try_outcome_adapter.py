@@ -66,4 +66,9 @@ def resolve_try_outcome(
         next_phase="kickoff",
         points_awarded=awarded,
         scoring_team=state.possession if awarded else None,
+        overtime_opportunity_completed_by=(
+            state.possession
+            if state.period == 5 and not state.overtime_second_possession_complete
+            else None
+        ),
     )
