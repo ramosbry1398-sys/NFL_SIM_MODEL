@@ -430,3 +430,103 @@ def test_game_loop_resolves_safety_free_kick_across_period_boundary():
     assert [step.event_type for step in result.trace] == ["safety", "free_kick", "scrimmage"]
     assert result.trace[1].period == 2
     assert seen[1] == ("free_kick", 2, True)
+
+
+
+def test_overtime_waits_for_both_opportunities_then_ends_on_sudden_death_score():
+    class OvertimeContext:
+        def initialize_game(self, home, away, rng):
+            return GameState(
+                home_team=home, away_team=away, possession=home,
+                period=5, seconds_remaining=500, yardline_100=30,
+                down=1, distance=10, overtime_first_possession=home,
+            ), {"source": "scripted-overtime-opportunities"}
+
+    loop = EmpiricalGameLoop(OvertimeContext(), max_events=10)
+    sequence = []
+
+    def resolver(state, phase, rng, context):
+        sequence.append((phase, state.possession, state.home_score, state.away_score))
+        if phase == "scrimmage" and state.possession == "HOME" and state.home_score == 0:
+            return EventResolution(
+                event_type="field_goal", event_team="HOME",
+                next_possession="HOME", next_yardline_100=25,
+                elapsed_seconds=5, next_phase="kickoff",
+                points_awarded=3, scoring_team="HOME",
+                overtime_opportunity_completed_by="HOME",
+            )
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team=state.possession,
+                next_possession=opponent(state), next_yardline_100=75,
+                elapsed_seconds=5, next_phase="scrimmage",
+            )
+        if phase == "scrimmage" and state.possession == "AWAY" and state.away_score == 0:
+            return EventResolution(
+                event_type="field_goal", event_team="AWAY",
+                next_possession="AWAY", next_yardline_100=25,
+                elapsed_seconds=5, next_phase="kickoff",
+                points_awarded=3, scoring_team="AWAY",
+                overtime_opportunity_completed_by="AWAY",
+            )
+        if phase == "scrimmage" and state.possession == "HOME":
+            return EventResolution(
+                event_type="field_goal", event_team="HOME",
+                next_possession="HOME", next_yardline_100=25,
+                elapsed_seconds=5, next_phase="kickoff",
+                points_awarded=3, scoring_team="HOME",
+            )
+        raise AssertionError(f"unexpected scripted state: {phase}, {state}")
+
+    result = loop.run("HOME", "AWAY", 20261204, resolver)
+    assert result.final_state.game_over
+    assert (result.final_state.home_score, result.final_state.away_score) == (6, 3)
+    assert result.final_state.overtime_first_possession_complete
+    assert result.final_state.overtime_second_possession_complete
+    assert [item[0] for item in sequence] == [
+        "scrimmage", "kickoff", "scrimmage", "kickoff", "scrimmage"
+    ]
+    assert result.trace[-1].phase_after == "game_over"
+
+
+def test_overtime_does_not_end_after_first_team_scores():
+    class OvertimeContext:
+        def initialize_game(self, home, away, rng):
+            return GameState(
+                home_team=home, away_team=away, possession=home,
+                period=5, seconds_remaining=500, yardline_100=30,
+                down=4, distance=8, overtime_first_possession=home,
+            ), {"source": "scripted-first-opportunity"}
+
+    loop = EmpiricalGameLoop(OvertimeContext(), max_events=5)
+    calls = []
+
+    def resolver(state, phase, rng, context):
+        calls.append((phase, state.possession))
+        if phase == "scrimmage":
+            return EventResolution(
+                event_type="field_goal", event_team="HOME",
+                next_possession="HOME", next_yardline_100=25,
+                elapsed_seconds=5, next_phase="kickoff",
+                points_awarded=3, scoring_team="HOME",
+                overtime_opportunity_completed_by="HOME",
+            )
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team="HOME",
+                next_possession="AWAY", next_yardline_100=75,
+                elapsed_seconds=5, next_phase="scrimmage",
+            )
+        return EventResolution(
+            event_type="punt", event_team="AWAY",
+            next_possession="HOME", next_yardline_100=60,
+            elapsed_seconds=5, next_phase="scrimmage",
+            overtime_opportunity_completed_by="AWAY",
+        )
+
+    result = loop.run("HOME", "AWAY", 20261204, resolver)
+    assert result.final_state.game_over
+    assert (result.final_state.home_score, result.final_state.away_score) == (3, 0)
+    assert result.final_state.overtime_first_possession_complete
+    assert result.final_state.overtime_second_possession_complete
+    assert len(calls) == 3
