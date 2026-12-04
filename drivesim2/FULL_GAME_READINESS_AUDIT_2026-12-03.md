@@ -100,3 +100,17 @@ No empirical transition was enabled from this output. In particular:
 5. Overtime kicking-play opportunity tracking remains separate from initial offensive possession completion and is still incomplete.
 
 A package-relative import audit also found that the fallback import block in `game_loop.py` omitted `complete_overtime_possession`. This was corrected on the research branch in commit `2bb8ab6e4f03875f0b9274bccafd5b3263f6f073`; the subsequent CI run is required before treating the correction as validated.
+
+
+## 2026-12-04 same-team punt recovery implementation and CI verification
+
+- Research commit: `c7e2fe284d17fede3e2c3f953a0e9d34907c783f`.
+- Connected-core gate: PASS (run `47440685668`).
+- Full research suite: **344 passed, 0 failed, 0 skipped** (run `47440685693`; 25.03 seconds).
+- CI evidence artifact: `15898331779`; ZIP SHA-256: `9de4e22af660d011e28f137c1f65e075691f675745b82e4698e6592f6df35872`.
+
+The special transition index now permits a non-blocked punt's same-team recovery only when (a) the next live scrimmage offense matches the historical kicking team, (b) the structured `fumble_recovery_1_team` field independently identifies that same team, and (c) the observed next down and distance are present. This is an evidence-gated transition, not a general punt-muff or punt-return model. Missing or conflicting recovery-team evidence remains unsupported. Return touchdowns, unsupported punt variants, blocked-field-goal return touchdowns, and unresolved continuations remain fail-closed.
+
+Two new regression tests cover a valid structured same-team punt recovery and a conflicting recovery-team label. The existing fail-closed test now verifies that a same-team continuation without recovery-team evidence remains unsupported.
+
+This implementation does not resolve the archive-wide 83-versus-80 kickoff recovery discrepancy, the 974-versus-943 return-touchdown discrepancy, overtime kicking-play opportunity tracking, returner/punter/kicker statlines, penalties, or complete special-teams return scoring. It does not establish empirical calibration or full-game readiness. No production changes, deployment, target-manifest changes, or large-batch simulation were performed.
