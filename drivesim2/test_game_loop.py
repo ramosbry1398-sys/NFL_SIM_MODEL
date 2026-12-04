@@ -282,19 +282,33 @@ def test_game_loop_integrates_empirical_try_choice_and_try_outcome():
 def test_game_loop_executes_safety_free_kick_before_next_scrimmage():
     loop = EmpiricalGameLoop(_context(), max_events=10)
     calls = []
+    scrimmage_count = 0
 
     def resolver(state, phase, rng, context):
+        nonlocal scrimmage_count
         calls.append(phase)
         if phase == "scrimmage":
+            scrimmage_count += 1
+            if scrimmage_count == 1:
+                return EventResolution(
+                    event_type="safety",
+                    event_team=state.possession,
+                    next_possession=state.possession,
+                    next_yardline_100=state.yardline_100,
+                    elapsed_seconds=5,
+                    next_phase="free_kick",
+                    points_awarded=2,
+                    scoring_team=opponent(state),
+                )
             return EventResolution(
-                event_type="safety",
+                event_type="scrimmage",
                 event_team=state.possession,
                 next_possession=state.possession,
                 next_yardline_100=state.yardline_100,
-                elapsed_seconds=5,
-                next_phase="free_kick",
-                points_awarded=2,
-                scoring_team=opponent(state),
+                elapsed_seconds=0,
+                next_phase="game_over",
+                next_down=state.down,
+                next_distance=state.distance,
             )
         if phase == "free_kick":
             assert state.pending_free_kick
@@ -306,29 +320,9 @@ def test_game_loop_executes_safety_free_kick_before_next_scrimmage():
                 elapsed_seconds=8,
                 next_phase="scrimmage",
             )
-        if phase == "scrimmage":
-            raise AssertionError("safety must resolve to free kick before scrimmage")
         raise AssertionError(f"unexpected phase: {phase}")
 
-    # Stop after the free kick with an explicit game-over transition on the
-    # receiving team's first scrimmage event; this keeps the test bounded.
-    original = resolver
-    def terminal_resolver(state, phase, rng, context):
-        if phase == "scrimmage" and calls.count("scrimmage") >= 1:
-            calls.append(phase)
-            return EventResolution(
-                event_type="scrimmage",
-                event_team=state.possession,
-                next_possession=state.possession,
-                next_yardline_100=state.yardline_100,
-                elapsed_seconds=0,
-                next_phase="game_over",
-                next_down=state.down,
-                next_distance=state.distance,
-            )
-        return original(state, phase, rng, context)
-
-    result = loop.run("HOME", "AWAY", 20261204, terminal_resolver)
+    result = loop.run("HOME", "AWAY", 20261204, resolver)
     assert calls == ["scrimmage", "free_kick", "scrimmage"]
     assert [step.event_type for step in result.trace] == [
         "safety", "free_kick", "scrimmage"
