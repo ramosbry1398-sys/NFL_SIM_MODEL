@@ -530,3 +530,38 @@ def test_overtime_does_not_end_after_first_team_scores():
     assert result.final_state.overtime_first_possession_complete
     assert result.final_state.overtime_second_possession_complete
     assert len(calls) == 3
+
+
+
+def test_overtime_defensive_return_touchdown_ends_immediately_without_try():
+    class OvertimeContext:
+        def initialize_game(self, home, away, rng):
+            return GameState(
+                home_team=home, away_team=away, possession=home,
+                period=5, seconds_remaining=500, yardline_100=30,
+                down=2, distance=8, overtime_first_possession=home,
+            ), {"source": "scripted-overtime-pick-six"}
+
+    loop = EmpiricalGameLoop(OvertimeContext(), max_events=5)
+    calls = []
+
+    def resolver(state, phase, rng, context):
+        calls.append(phase)
+        if phase != "scrimmage":
+            raise AssertionError("game-winning defensive return TD must skip the try")
+        return EventResolution(
+            event_type="interception", event_team="HOME",
+            next_possession="AWAY", next_yardline_100=98,
+            elapsed_seconds=5, next_phase="try",
+            points_awarded=6, scoring_team="AWAY",
+            overtime_possession_completed_by="HOME",
+        )
+
+    result = loop.run("HOME", "AWAY", 20261204, resolver)
+    assert result.final_state.game_over
+    assert result.final_state.away_score == 6
+    assert result.final_state.overtime_first_possession_complete
+    assert result.final_state.overtime_second_possession_complete
+    assert calls == ["scrimmage"]
+    assert [step.event_type for step in result.trace] == ["interception"]
+    assert result.trace[0].phase_after == "game_over"
