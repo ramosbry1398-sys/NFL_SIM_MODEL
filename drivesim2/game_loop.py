@@ -190,6 +190,7 @@ class EmpiricalGameLoop:
             # possession ends also ends the game immediately.
             if (
                 state.period == 5
+                and not state.game_over
                 and state.overtime_second_possession_complete
                 and state.home_score != state.away_score
                 and (
