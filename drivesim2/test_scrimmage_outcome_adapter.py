@@ -140,6 +140,15 @@ def test_goal_line_error_includes_sample_identity_and_state_diagnostics():
 
 
 
+def test_overtime_turnover_on_downs_completes_current_offense_opportunity():
+    result = resolve_scrimmage_outcome(
+        _state(period=5, overtime_first_possession="HOME", down=4, distance=8),
+        _row(yards_gained=3), "run", 5,
+    )
+    assert result.event_type == "turnover_on_downs"
+    assert result.overtime_opportunity_completed_by == "HOME"
+
+
 def test_offensive_touchdown_flag_must_match_play_type():
     with pytest.raises(ScrimmageOutcomeError, match="rushing play cannot carry"):
         resolve_scrimmage_outcome(
