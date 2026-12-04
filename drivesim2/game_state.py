@@ -67,6 +67,8 @@ class GameState:
             raise GameStateError("overtime possession metadata is only valid in period 5")
         if self.overtime_second_possession_complete and not self.overtime_first_possession_complete:
             raise GameStateError("second overtime possession cannot complete before the first")
+        if (self.overtime_first_possession_complete or self.overtime_second_possession_complete) and self.overtime_first_possession is None:
+            raise GameStateError("completed overtime opportunities require an opening possession")
         if self.home_score < 0 or self.away_score < 0:
             raise GameStateError("scores cannot be negative")
         if not 1 <= self.down <= 4:
