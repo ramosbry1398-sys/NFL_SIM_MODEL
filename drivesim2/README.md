@@ -43,7 +43,11 @@ The new research-only game-model components are:
   resolves punts and field goals from observed next-live-play continuations.
   Made field goals enter the kickoff phase; missed field goals and punts use
   the observed next offense/spot. A blocked punt or blocked field goal
-  recovered by the kicking team uses observed next down/distance.
+  recovered by the kicking team uses observed next down/distance. A non-blocked
+  punt recovery by the kicking team is accepted only when the structured
+  `fumble_recovery_1_team` field and paired next-live offense independently
+  identify that same team; missing or conflicting recovery evidence remains
+  unsupported.
 - `drive_decision_index.py` / `test_drive_decision_index.py`: learns
   pregame situation-conditioned pass/run/punt/field-goal decision frequencies
   from raw PBP. It excludes no-play rows, fails closed below the configured
