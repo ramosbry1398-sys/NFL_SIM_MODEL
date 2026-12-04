@@ -100,16 +100,8 @@ def advance_clock(state: GameState, elapsed_seconds: int) -> GameState:
     return replace(state, seconds_remaining=state.seconds_remaining - elapsed_seconds)
 
 
-def consume_play_clock(
-    state: GameState,
-    elapsed_seconds: int,
-) -> tuple[GameState, bool]:
-    """Consume a sampled play-cycle duration, saturating at period expiry.
-
-    Unlike advance_clock, this models a live play whose completion can occur
-    after the displayed clock reaches zero. The caller must still apply the
-    play result before advancing the period or ending regulation.
-    """
+def consume_play_clock(state: GameState, elapsed_seconds: int) -> tuple[GameState, bool]:
+    """Consume a sampled play-cycle duration, saturating at period expiry."""
     if state.game_over:
         raise GameStateError("cannot consume play clock after game_over")
     if state.seconds_remaining == 0:
@@ -117,8 +109,7 @@ def consume_play_clock(
     if type(elapsed_seconds) is not int or elapsed_seconds < 0:
         raise GameStateError("elapsed_seconds must be a non-negative integer")
     expired = elapsed_seconds >= state.seconds_remaining
-    remaining = max(0, state.seconds_remaining - elapsed_seconds)
-    return replace(state, seconds_remaining=remaining), expired
+    return replace(state, seconds_remaining=max(0, state.seconds_remaining - elapsed_seconds)), expired
 
 
 def advance_ball(state: GameState, yards_gained: int) -> GameState:
@@ -127,66 +118,33 @@ def advance_ball(state: GameState, yards_gained: int) -> GameState:
         raise GameStateError("yards_gained must be an integer")
     new_spot = state.yardline_100 - yards_gained
     if not 1 <= new_spot <= 100:
-        raise GameStateError(
-            "ball movement reached or crossed a goal line; resolve the scoring/safety event explicitly"
-        )
+        raise GameStateError("ball movement reached or crossed a goal line; resolve the scoring/safety event explicitly")
     return replace(state, yardline_100=new_spot)
 
 
-def start_new_drive(
-    state: GameState,
-    new_possession: str,
-    yardline_100: int,
-) -> GameState:
+def start_new_drive(state: GameState, new_possession: str, yardline_100: int) -> GameState:
     """Start a drive with an explicit offense and its own-perspective spot."""
     if new_possession not in (state.home_team, state.away_team):
         raise GameStateError("new_possession must be one of the two game teams")
     if not 1 <= yardline_100 <= 100:
         raise GameStateError("new-drive yardline_100 must be between 1 and 100")
-    return replace(
-        state,
-        possession=new_possession,
-        down=1,
-        distance=max(1, min(10, yardline_100)),
-        yardline_100=yardline_100,
-        drive_id=state.drive_id + 1,
-        plays_in_drive=0,
-    )
+    return replace(state, possession=new_possession, down=1,
+                   distance=max(1, min(10, yardline_100)), yardline_100=yardline_100,
+                   drive_id=state.drive_id + 1, plays_in_drive=0)
 
 
-def record_scrimmage_play(
-    state: GameState,
-    yards_gained: int,
-    elapsed_seconds: int,
-) -> GameState:
-    """Apply a non-scoring, non-turnover scrimmage play and down progression.
-
-    A first down is earned when the ball reaches the line to gain. A failed
-    fourth down changes possession at the mirrored spot. Interceptions,
-    fumbles, touchdowns, safeties, and penalties require their own explicit
-    event transitions and are intentionally not inferred here.
-    """
+def record_scrimmage_play(state: GameState, yards_gained: int, elapsed_seconds: int) -> GameState:
+    """Apply a non-scoring, non-turnover scrimmage play and down progression."""
     if state.game_over:
         raise GameStateError("cannot record a play after game_over")
     clocked = advance_clock(state, elapsed_seconds)
     moved = advance_ball(clocked, yards_gained)
     new_plays = state.plays_in_drive + 1
     if yards_gained >= state.distance:
-        return replace(
-            moved,
-            down=1,
-            distance=max(1, min(10, moved.yardline_100)),
-            plays_in_drive=new_plays,
-        )
+        return replace(moved, down=1, distance=max(1, min(10, moved.yardline_100)), plays_in_drive=new_plays)
     if state.down == 4:
-        next_team = opponent_of(state, state.possession)
-        return start_new_drive(moved, next_team, 100 - moved.yardline_100)
-    return replace(
-        moved,
-        down=state.down + 1,
-        distance=state.distance - yards_gained,
-        plays_in_drive=new_plays,
-    )
+        return start_new_drive(moved, opponent_of(state, state.possession), 100 - moved.yardline_100)
+    return replace(moved, down=state.down + 1, distance=state.distance - yards_gained, plays_in_drive=new_plays)
 
 
 def award_points(state: GameState, scoring_team: str, points: int) -> GameState:
@@ -203,12 +161,7 @@ def award_points(state: GameState, scoring_team: str, points: int) -> GameState:
 
 
 def advance_period(state: GameState) -> GameState:
-    """Advance regulation into a 10-minute regular-season overtime period.
-
-    Possession selection and the NFL both-teams-possession rule are explicit
-    caller responsibilities. Expiration of the single regular-season period
-    ends the game, including a tie.
-    """
+    """Advance regulation into a 10-minute regular-season overtime period."""
     if state.game_over:
         raise GameStateError("game is already over")
     if state.seconds_remaining != 0:
@@ -216,29 +169,38 @@ def advance_period(state: GameState) -> GameState:
     if state.period == 4:
         if state.home_score != state.away_score:
             return replace(state, game_over=True)
-        return replace(
-            state, period=5, seconds_remaining=600,
-            overtime_first_possession=state.possession,
-            overtime_first_possession_complete=False,
-            overtime_second_possession_complete=False,
-        )
+        return replace(state, period=5, seconds_remaining=600,
+                       overtime_first_possession=state.possession,
+                       overtime_first_possession_complete=False,
+                       overtime_second_possession_complete=False)
     if state.period == 5:
         return replace(state, game_over=True)
     return replace(state, period=state.period + 1, seconds_remaining=900)
 
 
-def complete_overtime_possession(state: GameState) -> GameState:
-    """Record a completed OT possession without inferring its outcome."""
+def complete_overtime_possession(state: GameState, completed_team: str) -> GameState:
+    """Record an explicitly identified completed OT possession.
+
+    The caller must identify which offense's opportunity ended; this function
+    does not infer completion from the current possession, which may already
+    have changed on a turnover or kick. The first and second opportunities
+    must belong to the opening receiver and then its opponent, respectively.
+    """
     if state.game_over or state.period != 5:
         raise GameStateError("overtime possession completion requires an active overtime period")
     if state.overtime_first_possession is None:
         raise GameStateError("overtime opening possession must be explicit")
+    if completed_team not in (state.home_team, state.away_team):
+        raise GameStateError("completed_team must belong to this game")
     if not state.overtime_first_possession_complete:
+        if completed_team != state.overtime_first_possession:
+            raise GameStateError("first overtime opportunity must belong to the opening receiving team")
         return replace(state, overtime_first_possession_complete=True)
     if state.overtime_second_possession_complete:
         raise GameStateError("both overtime possessions are already complete")
-    if state.possession == state.overtime_first_possession:
-        raise GameStateError("second overtime possession must belong to the other team")
+    expected_second = opponent_of(state, state.overtime_first_possession)
+    if completed_team != expected_second:
+        raise GameStateError("second overtime opportunity must belong to the other team")
     return replace(state, overtime_second_possession_complete=True)
 
 
@@ -249,17 +211,11 @@ def start_overtime_kickoff(state: GameState, kicking_team: str) -> GameState:
     if kicking_team not in (state.home_team, state.away_team):
         raise GameStateError("overtime kicking team must belong to this game")
     receiving_team = opponent_of(state, kicking_team)
-    return replace(
-        state,
-        possession=kicking_team,
-        down=1,
-        distance=10,
-        yardline_100=75,
-        plays_in_drive=0,
-        overtime_first_possession=receiving_team,
-        overtime_first_possession_complete=False,
-        overtime_second_possession_complete=False,
-    )
+    return replace(state, possession=kicking_team, down=1, distance=10,
+                   yardline_100=75, plays_in_drive=0,
+                   overtime_first_possession=receiving_team,
+                   overtime_first_possession_complete=False,
+                   overtime_second_possession_complete=False)
 
 
 def finish_game(state: GameState) -> GameState:
