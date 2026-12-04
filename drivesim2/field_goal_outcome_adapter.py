@@ -80,6 +80,11 @@ def resolve_field_goal_outcome(
             next_phase="kickoff",
             points_awarded=3,
             scoring_team=state.possession,
+            overtime_opportunity_completed_by=(
+                state.possession
+                if state.period == 5 and not state.overtime_second_possession_complete
+                else None
+            ),
         )
 
     opponent = state.away_team if state.possession == state.home_team else state.home_team
