@@ -125,7 +125,7 @@ def apply_event_resolution(
 
     opportunity_end_events = {
         "field_goal", "punt", "interception", "fumble_lost",
-        "turnover_on_downs", "extra_point", "two_point",
+        "turnover_on_downs", "extra_point", "two_point", "safety",
     }
     if (
         state.period == 5
@@ -139,13 +139,23 @@ def apply_event_resolution(
     if resolution.overtime_opportunity_completed_by is not None:
         if state.period != 5:
             raise EventTransitionError("overtime opportunity completion is only valid in period 5")
-        if resolution.event_type not in opportunity_end_events:
+        if resolution.event_type not in opportunity_end_events | {"kickoff", "free_kick"}:
             raise EventTransitionError(
                 f"{resolution.event_type} cannot explicitly complete an overtime opportunity"
             )
         if resolution.overtime_opportunity_completed_by not in (state.home_team, state.away_team):
             raise EventTransitionError("overtime opportunity team must belong to this game")
-        if resolution.overtime_opportunity_completed_by != state.possession:
+        return_td_opportunity = (
+            resolution.event_type in {"kickoff", "free_kick"}
+            and resolution.points_awarded == 6
+            and resolution.next_phase == "try"
+            and resolution.scoring_team == resolution.next_possession
+            and resolution.overtime_opportunity_completed_by == resolution.next_possession
+        )
+        if (
+            resolution.overtime_opportunity_completed_by != state.possession
+            and not return_td_opportunity
+        ):
             raise EventTransitionError(
                 "overtime opportunity completion must identify the offense whose opportunity ended"
             )
@@ -204,14 +214,24 @@ def apply_event_resolution(
         expected_scorer = opponent_of(state, state.possession)
         if resolution.points_awarded != 2 or resolution.scoring_team != expected_scorer:
             raise EventTransitionError("safety must award 2 points to the opponent of current possession")
-        overtime_opening_safety = (
+        overtime_safety_ends_game = (
             state.period == 5
             and state.overtime_first_possession is not None
-            and not state.overtime_first_possession_complete
-            and state.possession == state.overtime_first_possession
-            and resolution.scoring_team == opponent_of(state, state.overtime_first_possession)
+            and (
+                (
+                    not state.overtime_first_possession_complete
+                    and state.possession == state.overtime_first_possession
+                    and resolution.scoring_team == opponent_of(state, state.overtime_first_possession)
+                )
+                or (
+                    state.overtime_first_possession_complete
+                    and not state.overtime_second_possession_complete
+                    and state.possession == opponent_of(state, state.overtime_first_possession)
+                )
+                or state.overtime_second_possession_complete
+            )
         )
-        expected_phase = "game_over" if overtime_opening_safety else "free_kick"
+        expected_phase = "game_over" if overtime_safety_ends_game else "free_kick"
         if resolution.next_possession != state.possession or resolution.next_phase != expected_phase:
             raise EventTransitionError(
                 "safety must lead to the pending free kick, except a safety by the kicking team "
