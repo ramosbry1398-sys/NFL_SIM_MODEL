@@ -381,3 +381,49 @@ def test_game_loop_starts_overtime_after_last_play_ties_regulation():
     assert result.final_state.home_score == result.final_state.away_score == 26
     kickoff = next(step for step in result.trace if step.event_type == "kickoff")
     assert kickoff.period == 5
+
+
+
+def test_game_loop_resolves_safety_free_kick_across_period_boundary():
+    class SafetyAtExpiryContext:
+        def initialize_game(self, home, away, rng):
+            return GameState(
+                home_team=home, away_team=away, possession=home,
+                period=1, seconds_remaining=5, yardline_100=98,
+                down=1, distance=2,
+            ), {"source": "scripted-safety-free-kick"}
+
+    loop = EmpiricalGameLoop(SafetyAtExpiryContext(), max_events=5)
+    seen = []
+
+    def resolver(state, phase, rng, context):
+        seen.append((phase, state.period, state.pending_free_kick))
+        if phase == "scrimmage":
+            if not state.pending_free_kick:
+                return EventResolution(
+                    event_type="safety", event_team="HOME",
+                    next_possession="HOME", next_yardline_100=25,
+                    elapsed_seconds=5, next_phase="free_kick",
+                    points_awarded=2, scoring_team="AWAY",
+                )
+            return EventResolution(
+                event_type="scrimmage", event_team=state.possession,
+                next_possession=state.possession, next_yardline_100=70,
+                elapsed_seconds=0, next_phase="game_over",
+                next_down=1, next_distance=10,
+            )
+        if phase == "free_kick":
+            return EventResolution(
+                event_type="free_kick", event_team="HOME",
+                next_possession="AWAY", next_yardline_100=75,
+                elapsed_seconds=0, next_phase="scrimmage",
+            )
+        raise AssertionError(f"unexpected phase: {phase}")
+
+    result = loop.run("HOME", "AWAY", 73, resolver)
+    assert result.final_state.game_over
+    assert result.final_state.away_score == 2
+    assert result.final_state.pending_free_kick is False
+    assert [step.event_type for step in result.trace] == ["safety", "free_kick", "scrimmage"]
+    assert result.trace[1].period == 2
+    assert seen[1] == ("free_kick", 2, True)
