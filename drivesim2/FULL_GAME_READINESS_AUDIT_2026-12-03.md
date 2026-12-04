@@ -138,3 +138,19 @@ This is a deliberate fail-closed guard, not completion of overtime kicking-play 
 The shared game loop now recognizes a kickoff-return touchdown by the opening receiving team in regular-season overtime as an immediate game-ending score. It records completion of that team's initial opportunity and terminates without executing a try or a second kickoff. A scripted integration regression test drives the loop from tied regulation through the overtime kickoff and forces the return touchdown.
 
 This fixes a state-machine/rules contract only. The empirical kickoff transition index still blocks kickoff return touchdowns, so this does **not** enable empirical kickoff-return touchdown sampling, returner attribution, or complete overtime kicking-play opportunity tracking. No full-game empirical run or large batch was performed.
+
+
+## 2026-12-04 continued research-branch verification
+
+- Safety/free-kick scripted integration test was simplified to a single explicit resolver sequence; no empirical free-kick behavior was enabled.
+- Research implementation commit: `db05596eadb6382d116666542fd6cae800ecaa19`.
+- Connected-core gate: PASS (run `47446249116`).
+- Full research suite: **351 passed, 0 failed, 0 skipped** (run `47446249125`; 25.91 seconds).
+- CI evidence artifact: `15899357724`; ZIP SHA-256: `42fbd8d76f7372e9c3771f80311d80a35f851c215913c328b1de4210a2213999`.
+- New read-only source audit helper: `source_transition_reconciliation.py`, with synthetic regression tests. It reports archive-wide and regular-season structured flag counts separately, preserves description matches as a distinct non-authoritative measure, and exports event rows with next-live-scrimmage context. It deliberately does not pair return touchdowns across the try/kickoff sequence.
+- Colab execution instructions: `COLAB_SPECIAL_TRANSITION_RECONCILIATION.md`. The run reads the canonical raw PBP, hashes the source and exact helper, and writes a timestamped JSON/CSV evidence folder to Drive.
+- Matchup-profile scoping was re-verified in the factory and its tests: profiles are restricted to the two matchup teams; missing eligible home/away profiles fail before bundle construction; traded players resolve to their latest pregame team; tied latest assignments fail closed.
+
+The new helper is a reproducible audit mechanism, not the actual raw-archive reconciliation. The 83-vs-80 kickoff recovery and 974-vs-943 return-touchdown differences remain unresolved until the Colab cell is executed against the canonical Drive parquet and its exported rows are reviewed. No kickoff same-team recovery, kickoff/punt/field-goal return touchdown, free-kick, penalty enforcement, overtime kicking-play opportunity, or special-team player-statline behavior was enabled by this commit.
+
+No frozen manifest change, target-game simulation batch, production DB write, deployment, or main-branch change was made.
