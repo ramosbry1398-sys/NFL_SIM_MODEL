@@ -395,11 +395,14 @@ def test_game_loop_resolves_safety_free_kick_across_period_boundary():
 
     loop = EmpiricalGameLoop(SafetyAtExpiryContext(), max_events=5)
     seen = []
+    safety_done = False
 
     def resolver(state, phase, rng, context):
+        nonlocal safety_done
         seen.append((phase, state.period, state.pending_free_kick))
         if phase == "scrimmage":
-            if not state.pending_free_kick:
+            if not safety_done:
+                safety_done = True
                 return EventResolution(
                     event_type="safety", event_team="HOME",
                     next_possession="HOME", next_yardline_100=25,
