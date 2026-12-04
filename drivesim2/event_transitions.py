@@ -136,37 +136,16 @@ def apply_event_resolution(
         raise EventTransitionError(
             "overtime possession-ending event requires explicit opportunity completion metadata"
         )
-    if (
-        state.period == 5
-        and not state.overtime_second_possession_complete
-        and resolution.event_type in {"kickoff", "free_kick"}
-        and resolution.points_awarded == 6
-        and resolution.next_phase == "try"
-        and resolution.overtime_opportunity_completed_by is None
-    ):
-        raise EventTransitionError(
-            "overtime kickoff/free-kick return touchdown requires explicit opportunity completion metadata"
-        )
     if resolution.overtime_opportunity_completed_by is not None:
         if state.period != 5:
             raise EventTransitionError("overtime opportunity completion is only valid in period 5")
-        if resolution.event_type not in opportunity_end_events | {"kickoff", "free_kick"}:
+        if resolution.event_type not in opportunity_end_events:
             raise EventTransitionError(
                 f"{resolution.event_type} cannot explicitly complete an overtime opportunity"
             )
         if resolution.overtime_opportunity_completed_by not in (state.home_team, state.away_team):
             raise EventTransitionError("overtime opportunity team must belong to this game")
-        return_td_opportunity = (
-            resolution.event_type in {"kickoff", "free_kick"}
-            and resolution.points_awarded == 6
-            and resolution.next_phase == "try"
-            and resolution.scoring_team == resolution.next_possession
-            and resolution.overtime_opportunity_completed_by == resolution.next_possession
-        )
-        if (
-            resolution.overtime_opportunity_completed_by != state.possession
-            and not return_td_opportunity
-        ):
+        if resolution.overtime_opportunity_completed_by != state.possession:
             raise EventTransitionError(
                 "overtime opportunity completion must identify the offense whose opportunity ended"
             )
