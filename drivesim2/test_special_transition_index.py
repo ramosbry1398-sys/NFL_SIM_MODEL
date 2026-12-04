@@ -172,3 +172,51 @@ def test_unknown_field_goal_result_isolated_to_that_sample():
     row = raw.loc[raw["game_id"].eq("FG_MADE")].iloc[0]
     with pytest.raises(SpecialTransitionError, match="unsupported_field_goal_result"):
         index.resolve(_state(), row, "field_goal", 4)
+
+
+def test_punt_muff_recovered_by_kicking_team_remains_fail_closed_without_modeled_rule():
+    raw = _raw()
+    event = raw.loc[raw["game_id"].eq("PUNT")].iloc[0].to_dict()
+    event.update({
+        "game_id": "PUNT_MUFF_KICKING_RECOVERY",
+        "punt_blocked": 0,
+        "fumble_recovery_1_team": "HOME",
+    })
+    next_play = raw.loc[raw["game_id"].eq("PUNT")].iloc[1].to_dict()
+    next_play.update({
+        "game_id": "PUNT_MUFF_KICKING_RECOVERY",
+        "posteam": "HOME",
+        "defteam": "AWAY",
+        "yardline_100": 55,
+    })
+    fixture = pd.concat([raw, pd.DataFrame([event, next_play])], ignore_index=True)
+    index = EmpiricalSpecialTransitionIndex(fixture, 2025, 2)
+    sampled = fixture.loc[
+        fixture["game_id"].eq("PUNT_MUFF_KICKING_RECOVERY")
+        & fixture["play_type"].eq("punt")
+    ].iloc[0]
+    assert not index.supports(sampled, "punt")
+    with pytest.raises(SpecialTransitionError, match="unexpected_next_possession"):
+        index.resolve(_state(), sampled, "punt", 5)
+
+
+def test_blocked_field_goal_return_touchdown_remains_fail_closed():
+    raw = _raw()
+    raw.loc[raw["game_id"].eq("FG_BLOCK"), "return_touchdown"] = 1
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    sampled = raw.loc[raw["game_id"].eq("FG_BLOCK")].iloc[0]
+    assert not index.supports(sampled, "field_goal")
+    with pytest.raises(SpecialTransitionError, match="return_touchdown"):
+        index.resolve(_state(), sampled, "field_goal", 5)
+
+
+def test_special_event_without_next_live_play_remains_unsupported():
+    raw = _raw()
+    raw = raw.loc[~raw["game_id"].eq("PUNT")].copy()
+    raw = pd.concat([raw, _raw().loc[_raw()["game_id"].eq("PUNT")].iloc[[0]]],
+                    ignore_index=True)
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    sampled = raw.loc[raw["game_id"].eq("PUNT")].iloc[0]
+    assert not index.supports(sampled, "punt")
+    with pytest.raises(SpecialTransitionError, match="missing_next_live_play"):
+        index.resolve(_state(), sampled, "punt", 5)
