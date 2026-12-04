@@ -151,6 +151,20 @@ def test_blocked_field_goal_recovered_by_kicking_team_uses_observed_down_distanc
 
 
 
+def test_overtime_special_events_complete_only_when_possession_ends():
+    index = EmpiricalSpecialTransitionIndex(_raw(), 2025, 2)
+    state = _state(period=5, overtime_first_possession="HOME")
+    punt = index.resolve(state, _raw().iloc[0], "punt", 5)
+    made_fg = index.resolve(state, _raw().iloc[2], "field_goal", 5)
+    blocked_punt = index.resolve(
+        _state(period=5, overtime_first_possession="HOME"),
+        _raw().loc[_raw()["game_id"].eq("PUNT_BLOCK")].iloc[0], "punt", 5,
+    )
+    assert punt.overtime_opportunity_completed_by == "HOME"
+    assert made_fg.overtime_opportunity_completed_by == "HOME"
+    assert blocked_punt.overtime_opportunity_completed_by is None
+
+
 def test_unknown_field_goal_result_isolated_to_that_sample():
     raw = _raw()
     raw.loc[raw["game_id"].eq("FG_MADE"), "field_goal_result"] = "unrecognized"
