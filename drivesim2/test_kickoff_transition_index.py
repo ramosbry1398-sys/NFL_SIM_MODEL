@@ -129,6 +129,17 @@ def test_kickoff_index_requires_structured_own_recovery_flag():
     with pytest.raises(KickoffTransitionError, match="own_kickoff_recovery"):
         EmpiricalKickoffTransitionIndex(raw, 2025, 2)
 
+
+def test_kickoff_with_missing_structured_recovery_value_fails_closed():
+    raw = _raw().iloc[:2].copy()
+    raw.loc[0, "own_kickoff_recovery"] = None
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    assert index.audit["own_kickoff_recovery_flag_missing"] == 1
+    assert not index.supports(raw.iloc[0])
+    with pytest.raises(KickoffTransitionError, match="unsupported_missing_own_kickoff_recovery_flag"):
+        index.resolve(_state(), raw.iloc[0])
+
+
 def test_kickoff_index_excludes_target_week_and_postseason():
     raw = _raw()
     later = raw.iloc[:2].copy()
