@@ -185,6 +185,32 @@ class EmpiricalGameLoop:
                         f"invalid overtime possession completion: {exc}"
                     ) from exc
 
+            defensive_return_touchdown = (
+                resolution.event_type in {
+                    "interception", "fumble_lost", "punt", "free_kick"
+                }
+                and resolution.points_awarded == 6
+                and resolution.scoring_team == resolution.next_possession
+                and resolution.next_possession != resolution.event_team
+            )
+            if (
+                state.period == 5
+                and defensive_return_touchdown
+                and state.overtime_first_possession_complete
+                and not state.overtime_second_possession_complete
+            ):
+                try:
+                    state = complete_overtime_possession(
+                        state, resolution.scoring_team
+                    )
+                except GameStateError as exc:
+                    raise GameLoopError(
+                        f"invalid defensive return-touchdown possession completion: {exc}"
+                    ) from exc
+                if state.home_score != state.away_score:
+                    state = finish_game(state)
+                    phase_after = "game_over"
+
             # Once both initial offensive possessions have ended, a tied game
             # is sudden death. A score that leaves a leader after the second
             # possession ends also ends the game immediately.
