@@ -32,6 +32,7 @@ class GameState:
     overtime_first_possession: str | None = None
     overtime_first_possession_complete: bool = False
     overtime_second_possession_complete: bool = False
+    pending_free_kick: bool = False
 
     def __post_init__(self) -> None:
         integer_fields = (
@@ -43,6 +44,8 @@ class GameState:
                 raise GameStateError(f"{field_name} must be an integer")
         if type(self.game_over) is not bool:
             raise GameStateError("game_over must be a boolean")
+        if type(self.pending_free_kick) is not bool:
+            raise GameStateError("pending_free_kick must be a boolean")
         if type(self.overtime_first_possession_complete) is not bool or type(self.overtime_second_possession_complete) is not bool:
             raise GameStateError("overtime possession completion flags must be booleans")
         if self.overtime_first_possession is not None and self.overtime_first_possession not in (self.home_team, self.away_team):
