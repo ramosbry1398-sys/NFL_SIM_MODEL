@@ -80,8 +80,8 @@ def test_overtime_field_goal_completes_current_offense_opportunity():
         {"field_goal_result": "missed"}, elapsed_seconds=5,
         next_possession="AWAY", next_yardline_100=70,
     )
-    assert made.overtime_opportunity_completed_by == "HOME"
-    assert missed.overtime_opportunity_completed_by == "HOME"
+    assert made.overtime_possession_completed_by == "HOME"
+    assert missed.overtime_possession_completed_by == "HOME"
 
 
 def test_field_goal_adapter_rejects_unknown_result_and_invalid_spot():
