@@ -48,7 +48,7 @@ def test_overtime_try_completes_current_offense_opportunity():
         _state(period=5, overtime_first_possession="HOME"),
         {"extra_point_result": "good"}, "extra_point",
     )
-    assert result.overtime_opportunity_completed_by == "HOME"
+    assert result.overtime_possession_completed_by == "HOME"
 
 
 def test_try_adapter_rejects_wrong_phase_type_and_missing_column():
