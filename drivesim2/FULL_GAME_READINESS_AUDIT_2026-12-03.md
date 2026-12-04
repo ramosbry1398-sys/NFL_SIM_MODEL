@@ -154,3 +154,18 @@ This fixes a state-machine/rules contract only. The empirical kickoff transition
 The new helper is a reproducible audit mechanism, not the actual raw-archive reconciliation. The 83-vs-80 kickoff recovery and 974-vs-943 return-touchdown differences remain unresolved until the Colab cell is executed against the canonical Drive parquet and its exported rows are reviewed. No kickoff same-team recovery, kickoff/punt/field-goal return touchdown, free-kick, penalty enforcement, overtime kicking-play opportunity, or special-team player-statline behavior was enabled by this commit.
 
 No frozen manifest change, target-game simulation batch, production DB write, deployment, or main-branch change was made.
+
+
+## 2026-12-04 kickoff recovery and empirical free-kick guard verification
+
+- Latest code/test commit: `7274cbe2c40b901b0eefd8d4444afbf7682eb244`.
+- Connected-core gate: PASS (run `47446829194`).
+- Full research suite: **355 passed, 0 failed, 0 skipped** (run `47446829265`; 38.78 seconds).
+- CI evidence artifact: `15899688315`; ZIP SHA-256: `65b10a385a6a3e3acc0724787ca5a7463b4aaca596d2f3f14c31bf38b46ddc75`.
+- Kickoff transition index now requires the structured `own_kickoff_recovery` source field. It blocks an explicit own-kickoff recovery even when kickoff `posteam` is missing, blocks same-team next-possession continuations, and blocks a kickoff row whose structured recovery flag is missing or invalid. Ordinary kickoff rows with missing `posteam` remain eligible only when the structured recovery flag is explicitly false.
+- Regression coverage now includes explicit own recovery with missing `posteam`, missing recovery flag value, missing required recovery column, and same-team continuation. These remain fail-closed; no own-kickoff recovery behavior is enabled.
+- Added an explicit empirical-phase regression confirming the composite empirical resolver rejects `free_kick` because there is no validated empirical free-kick sampler. The shared game-loop safety→free-kick→scrimmage scripted sequence remains separately tested.
+
+The connected-core gate and 355-test suite validate the current code contracts only. The raw Drive archive still must be processed using `COLAB_SPECIAL_TRANSITION_RECONCILIATION.md` to reconcile the 83-vs-80 own-kickoff recovery and 974-vs-943 return-touchdown counts. This repository-side work does not implement empirical free kicks, return touchdowns, full penalty enforcement, overtime kicking-play opportunity tracking, or kicker/punter/returner stat accumulation.
+
+No historical multi-game or multi-seed batch was run. No frozen manifest, production database, deployment, or main-branch change was made.
