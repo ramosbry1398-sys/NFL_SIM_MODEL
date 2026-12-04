@@ -34,8 +34,8 @@ These are automated unit/integration-contract tests. Passing them demonstrates t
 
 The current README and engine contracts deliberately fail closed for several game paths:
 
-1. **Safeties and free kicks:** no complete safety scoring + free-kick resolver path.
-2. **Defensive return touchdowns:** interception, fumble, punt, and kickoff return-TD paths are not implemented end-to-end.
+1. **Safeties and free kicks:** shared transitions now require a safety to create a pending free kick, and require that free kick to resolve before another event. Historical free-kick outcome/return sampling and full end-to-end coverage remain outstanding.
+2. **Defensive return touchdowns:** transition contracts now require interception, fumble, punt, kickoff, and free-kick return touchdowns to transfer possession to the scoring team and proceed to a try. Empirical event classification, return player attribution, and full end-to-end coverage remain outstanding.
 3. **Overtime:** tied regulation is rejected; no overtime policy or state transitions are implemented.
 4. **Special-teams player statlines:** kicker, punter, and returner stats are not accumulated.
 5. **Penalties:** a complete penalty decision/enforcement/replay/decline/offsetting path is not implemented.
