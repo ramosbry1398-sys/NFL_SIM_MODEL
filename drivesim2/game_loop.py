@@ -193,6 +193,28 @@ class EmpiricalGameLoop:
                 and resolution.scoring_team == resolution.next_possession
                 and resolution.next_possession != resolution.event_team
             )
+            # A kickoff return touchdown by the opening receiving team is
+            # a touchdown on its initial overtime opportunity. Under the
+            # regular-season OT rule, that score ends the game immediately;
+            # do not run a try or a second kickoff.
+            overtime_opening_kickoff_return_td = (
+                state.period == 5
+                and resolution.event_type == "kickoff"
+                and resolution.points_awarded == 6
+                and resolution.scoring_team == state.overtime_first_possession
+                and not state.overtime_first_possession_complete
+            )
+            if overtime_opening_kickoff_return_td:
+                try:
+                    state = complete_overtime_possession(
+                        state, resolution.scoring_team
+                    )
+                except GameStateError as exc:
+                    raise GameLoopError(
+                        f"invalid overtime kickoff-return touchdown completion: {exc}"
+                    ) from exc
+                state = finish_game(state)
+                phase_after = "game_over"
             if (
                 state.period == 5
                 and defensive_return_touchdown
