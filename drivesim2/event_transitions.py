@@ -72,6 +72,7 @@ class EventResolution:
     scoring_team: str | None = None
     next_down: int | None = None
     next_distance: int | None = None
+    overtime_opportunity_completed_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,23 @@ def apply_event_resolution(
     elif resolution.scoring_team is not None:
         raise EventTransitionError("scoring_team must be None when no points are awarded")
 
+    opportunity_end_events = {
+        "field_goal", "punt", "interception", "fumble_lost",
+        "turnover_on_downs", "extra_point", "two_point",
+    }
+    if resolution.overtime_opportunity_completed_by is not None:
+        if state.period != 5:
+            raise EventTransitionError("overtime opportunity completion is only valid in period 5")
+        if resolution.event_type not in opportunity_end_events:
+            raise EventTransitionError(
+                f"{resolution.event_type} cannot explicitly complete an overtime opportunity"
+            )
+        if resolution.overtime_opportunity_completed_by not in (state.home_team, state.away_team):
+            raise EventTransitionError("overtime opportunity team must belong to this game")
+        if resolution.overtime_opportunity_completed_by != state.possession:
+            raise EventTransitionError(
+                "overtime opportunity completion must identify the offense whose opportunity ended"
+            )
     if resolution.event_type == "free_kick" and not state.pending_free_kick:
         raise EventTransitionError("free_kick requires a pending safety free kick")
     if resolution.event_type != "free_kick" and state.pending_free_kick:
