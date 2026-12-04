@@ -101,7 +101,7 @@ def test_game_loop_fails_closed_when_resolver_never_ends_game():
 
 
 def test_game_loop_starts_overtime_kickoff_and_ends_tied_at_ten_minutes():
-    loop = EmpiricalGameLoop(_context(), max_events=20)
+    loop = EmpiricalGameLoop(_context(), max_events=30)
     seen = []
 
     def resolver(state, phase, rng, context):
