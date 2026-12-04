@@ -453,7 +453,7 @@ def test_overtime_waits_for_both_opportunities_then_ends_on_sudden_death_score()
                 next_possession="HOME", next_yardline_100=25,
                 elapsed_seconds=5, next_phase="kickoff",
                 points_awarded=3, scoring_team="HOME",
-                overtime_opportunity_completed_by="HOME",
+                overtime_possession_completed_by="HOME",
             )
         if phase == "kickoff":
             return EventResolution(
@@ -467,7 +467,7 @@ def test_overtime_waits_for_both_opportunities_then_ends_on_sudden_death_score()
                 next_possession="AWAY", next_yardline_100=25,
                 elapsed_seconds=5, next_phase="kickoff",
                 points_awarded=3, scoring_team="AWAY",
-                overtime_opportunity_completed_by="AWAY",
+                overtime_possession_completed_by="AWAY",
             )
         if phase == "scrimmage" and state.possession == "HOME":
             return EventResolution(
@@ -509,7 +509,7 @@ def test_overtime_does_not_end_after_first_team_scores():
                 next_possession="HOME", next_yardline_100=25,
                 elapsed_seconds=5, next_phase="kickoff",
                 points_awarded=3, scoring_team="HOME",
-                overtime_opportunity_completed_by="HOME",
+                overtime_possession_completed_by="HOME",
             )
         if phase == "kickoff":
             return EventResolution(
@@ -521,7 +521,7 @@ def test_overtime_does_not_end_after_first_team_scores():
             event_type="punt", event_team="AWAY",
             next_possession="HOME", next_yardline_100=60,
             elapsed_seconds=5, next_phase="scrimmage",
-            overtime_opportunity_completed_by="AWAY",
+            overtime_possession_completed_by="AWAY",
         )
 
     result = loop.run("HOME", "AWAY", 20261204, resolver)
