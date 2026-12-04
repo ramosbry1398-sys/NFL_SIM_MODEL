@@ -180,19 +180,23 @@ def test_overtime_clock_has_ten_minute_limit_and_tie_at_expiry_ends_game():
     assert final.home_score == final.away_score == 7
 
 
-def test_overtime_possession_completion_requires_both_teams_in_order():
+def test_overtime_possession_completion_requires_explicit_teams_in_order():
     from game_state import complete_overtime_possession
     from dataclasses import replace
     overtime = advance_period(_state(period=4, seconds_remaining=0, home_score=7, away_score=7))
-    first_done = complete_overtime_possession(overtime)
+    with pytest.raises(GameStateError, match="opening receiving team"):
+        complete_overtime_possession(overtime, "AWAY")
+    with pytest.raises(GameStateError, match="belong to this game"):
+        complete_overtime_possession(overtime, "OTHER")
+    first_done = complete_overtime_possession(overtime, "HOME")
     assert first_done.overtime_first_possession_complete
     with pytest.raises(GameStateError, match="other team"):
-        complete_overtime_possession(first_done)
+        complete_overtime_possession(first_done, "HOME")
     second_turn = replace(first_done, possession="AWAY")
-    both_done = complete_overtime_possession(second_turn)
+    both_done = complete_overtime_possession(second_turn, "AWAY")
     assert both_done.overtime_second_possession_complete
     with pytest.raises(GameStateError, match="already complete"):
-        complete_overtime_possession(both_done)
+        complete_overtime_possession(both_done, "AWAY")
 
 
 def test_overtime_metadata_and_clock_validation():
