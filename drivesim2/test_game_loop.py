@@ -321,8 +321,8 @@ def test_game_loop_executes_safety_free_kick_before_next_scrimmage():
                 event_team=state.possession,
                 next_possession=state.possession,
                 next_yardline_100=state.yardline_100,
-                elapsed_seconds=state.seconds_remaining,
-                next_phase="period_end",
+                elapsed_seconds=0,
+                next_phase="game_over",
                 next_down=state.down,
                 next_distance=state.distance,
             )
