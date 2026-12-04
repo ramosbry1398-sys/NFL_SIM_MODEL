@@ -333,6 +333,50 @@ def test_game_loop_skips_kickoff_after_game_winning_score_at_regulation_expiry()
     assert [step.event_type for step in result.trace] == ["touchdown", "extra_point"]
 
 
+
+def test_overtime_opening_kickoff_return_touchdown_ends_game_without_try():
+    class OpeningOvertimeKickoffContext:
+        def initialize_game(self, home, away, rng):
+            return GameState(
+                home_team=home,
+                away_team=away,
+                possession=away,
+                seconds_remaining=600,
+                yardline_100=75,
+                down=1,
+                distance=10,
+                period=5,
+                overtime_first_possession=home,
+            ), {"source": "test"}
+
+    loop = EmpiricalGameLoop(OpeningOvertimeKickoffContext(), max_events=5)
+    calls = []
+
+    def resolver(state, phase, rng, context):
+        calls.append(phase)
+        assert phase == "kickoff"
+        return EventResolution(
+            event_type="kickoff",
+            event_team=state.possession,
+            next_possession=state.overtime_first_possession,
+            next_yardline_100=100,
+            elapsed_seconds=8,
+            next_phase="try",
+            points_awarded=6,
+            scoring_team=state.overtime_first_possession,
+        )
+
+    result = loop.run("HOME", "AWAY", 20261120, resolver)
+    assert result.final_state.game_over
+    assert result.final_state.period == 5
+    assert result.final_state.home_score == 6
+    assert result.final_state.away_score == 0
+    assert result.final_state.overtime_first_possession_complete
+    assert not result.final_state.overtime_second_possession_complete
+    assert calls == ["kickoff"]
+    assert [step.event_type for step in result.trace] == ["kickoff"]
+
+
 def test_game_loop_starts_overtime_after_last_play_ties_regulation():
     class TiedRegulationContext:
         def initialize_game(self, home, away, rng):
