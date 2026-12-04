@@ -174,13 +174,12 @@ def test_unknown_field_goal_result_isolated_to_that_sample():
         index.resolve(_state(), row, "field_goal", 4)
 
 
-def test_punt_muff_recovered_by_kicking_team_remains_fail_closed_without_modeled_rule():
+def test_punt_same_team_recovery_remains_fail_closed_without_recovery_team_evidence():
     raw = _raw()
     event = raw.loc[raw["game_id"].eq("PUNT")].iloc[0].to_dict()
     event.update({
         "game_id": "PUNT_MUFF_KICKING_RECOVERY",
         "punt_blocked": 0,
-        "fumble_recovery_1_team": "HOME",
     })
     next_play = raw.loc[raw["game_id"].eq("PUNT")].iloc[1].to_dict()
     next_play.update({
