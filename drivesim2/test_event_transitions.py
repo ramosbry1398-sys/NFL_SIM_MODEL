@@ -411,7 +411,7 @@ def test_overtime_possession_ending_event_requires_explicit_opportunity_owner():
     result = apply_event_resolution(state, _resolution(
         event_type="punt", next_possession="AWAY",
         next_yardline_100=60, next_phase="scrimmage",
-        overtime_opportunity_completed_by="HOME",
+        overtime_possession_completed_by="HOME",
     ))
     assert result.state.possession == "AWAY"
 
@@ -422,13 +422,13 @@ def test_overtime_opportunity_completion_rejects_wrong_period_or_team():
         apply_event_resolution(state, _resolution(
             event_type="punt", next_possession="AWAY",
             next_yardline_100=60, next_phase="scrimmage",
-            overtime_opportunity_completed_by="AWAY",
+            overtime_possession_completed_by="AWAY",
         ))
     with pytest.raises(EventTransitionError, match="only valid in period 5"):
         apply_event_resolution(_state(), _resolution(
             event_type="punt", next_possession="AWAY",
             next_yardline_100=60, next_phase="scrimmage",
-            overtime_opportunity_completed_by="HOME",
+            overtime_possession_completed_by="HOME",
         ))
 
 
