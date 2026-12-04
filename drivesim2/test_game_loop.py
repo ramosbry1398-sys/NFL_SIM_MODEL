@@ -100,10 +100,18 @@ def test_game_loop_fails_closed_when_resolver_never_ends_game():
         loop.run("HOME", "AWAY", 1, resolver)
 
 
-def test_game_loop_does_not_silently_assume_overtime():
+def test_game_loop_starts_overtime_kickoff_and_ends_tied_at_ten_minutes():
     loop = EmpiricalGameLoop(_context(), max_events=10)
+    seen = []
 
     def resolver(state, phase, rng, context):
+        seen.append((phase, state.period, state.possession))
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team=state.possession,
+                next_possession=opponent(state), next_yardline_100=75,
+                elapsed_seconds=0, next_phase="scrimmage",
+            )
         return EventResolution(
             event_type="scrimmage", event_team=state.possession,
             next_possession=state.possession, next_yardline_100=state.yardline_100,
@@ -111,8 +119,13 @@ def test_game_loop_does_not_silently_assume_overtime():
             next_down=1, next_distance=min(10, state.yardline_100),
         )
 
-    with pytest.raises(GameStateError, match="overtime policy"):
-        loop.run("HOME", "AWAY", 1, resolver)
+    result = loop.run("HOME", "AWAY", 1, resolver)
+    assert result.final_state.game_over
+    assert result.final_state.period == 5
+    assert result.final_state.home_score == result.final_state.away_score
+    assert seen[0][0] == "scrimmage"
+    assert seen[1][0] == "kickoff"
+    assert seen[1][1] == 5
 
 
 
@@ -346,7 +359,22 @@ def test_game_loop_fails_closed_on_tied_regulation_before_overtime_kickoff():
                 elapsed_seconds=0, next_phase="kickoff",
                 points_awarded=0, scoring_team=None,
             )
-        raise AssertionError("overtime kickoff is not implemented")
+        if phase == "kickoff":
+            return EventResolution(
+                event_type="kickoff", event_team=state.possession,
+                next_possession=opponent(state), next_yardline_100=75,
+                elapsed_seconds=0, next_phase="scrimmage",
+            )
+        return EventResolution(
+            event_type="scrimmage", event_team=state.possession,
+            next_possession=state.possession, next_yardline_100=state.yardline_100,
+            elapsed_seconds=state.seconds_remaining, next_phase="period_end",
+            next_down=1, next_distance=min(10, state.yardline_100),
+        )
 
-    with pytest.raises(GameStateError, match="overtime is not implemented"):
-        loop.run("HOME", "AWAY", 100, resolver)
+    result = loop.run("HOME", "AWAY", 100, resolver)
+    assert result.final_state.game_over
+    assert result.final_state.period == 5
+    assert result.final_state.home_score == result.final_state.away_score == 26
+    kickoff = next(step for step in result.trace if step.event_type == "kickoff")
+    assert kickoff.period == 5
