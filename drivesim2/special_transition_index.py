@@ -57,7 +57,7 @@ class EmpiricalSpecialTransitionIndex:
             raise SpecialTransitionError(
                 f"raw_pbp missing special-transition columns: {sorted(missing)}"
             )
-        frame = _project_pbp(raw_pbp, required, {"punt_attempt", "field_goal_attempt", "punt_blocked", "down", "ydstogo"})
+        frame = _project_pbp(raw_pbp, required, {"punt_attempt", "field_goal_attempt", "punt_blocked", "down", "ydstogo", "fumble_recovery_1_team", "fumble_lost"})
         frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
         frame = frame.loc[
@@ -114,6 +114,7 @@ class EmpiricalSpecialTransitionIndex:
             "paired_missed_field_goals": 0,
             "made_field_goals": 0,
             "return_touchdowns_blocked": 0,
+            "same_team_punt_recoveries": 0,
             "unsupported_continuations": 0,
         }
         for event_type, mask in (("punt", punt_mask), ("field_goal", fg_mask)):
@@ -169,8 +170,18 @@ class EmpiricalSpecialTransitionIndex:
                     and str(event.get("field_goal_result")).strip().lower()
                     == "blocked"
                 )
+                recovery_team = event.get("fumble_recovery_1_team")
+                punt_same_team_recovery = (
+                    event_type == "punt"
+                    and next_team == kicking_team
+                    and not punt_blocked_recovery
+                    and pd.notna(recovery_team)
+                    and str(recovery_team) == kicking_team
+                )
                 same_team_recovery = (
-                    punt_blocked_recovery or field_goal_blocked_recovery
+                    punt_blocked_recovery
+                    or field_goal_blocked_recovery
+                    or punt_same_team_recovery
                 )
                 if next_team != defending_team and not same_team_recovery:
                     self.transitions[key] = {
@@ -200,6 +211,8 @@ class EmpiricalSpecialTransitionIndex:
                 }
                 if event_type == "punt":
                     self.audit["paired_punts"] += 1
+                    if punt_same_team_recovery:
+                        self.audit["same_team_punt_recoveries"] += 1
                 else:
                     self.audit["paired_missed_field_goals"] += 1
 
@@ -278,7 +291,7 @@ class EmpiricalSpecialTransitionIndex:
             distance = transition["next_distance"]
             if pd.isna(down) or pd.isna(distance):
                 raise SpecialTransitionError(
-                    "blocked punt recovery lacks observed next down and distance"
+                    "same-team punt recovery lacks observed next down and distance"
                 )
             return EventResolution(
                 event_type=event_type,
