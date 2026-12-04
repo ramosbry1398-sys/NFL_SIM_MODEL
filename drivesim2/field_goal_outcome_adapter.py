@@ -103,4 +103,9 @@ def resolve_field_goal_outcome(
         next_yardline_100=next_yardline_100,
         elapsed_seconds=elapsed,
         next_phase="period_end" if period_expired else "scrimmage",
+        overtime_opportunity_completed_by=(
+            state.possession
+            if state.period == 5 and not state.overtime_second_possession_complete
+            else None
+        ),
     )
