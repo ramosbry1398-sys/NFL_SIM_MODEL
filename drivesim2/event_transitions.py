@@ -204,9 +204,18 @@ def apply_event_resolution(
         expected_scorer = opponent_of(state, state.possession)
         if resolution.points_awarded != 2 or resolution.scoring_team != expected_scorer:
             raise EventTransitionError("safety must award 2 points to the opponent of current possession")
-        if resolution.next_possession != state.possession or resolution.next_phase != "free_kick":
+        overtime_opening_safety = (
+            state.period == 5
+            and state.overtime_first_possession is not None
+            and not state.overtime_first_possession_complete
+            and state.possession == state.overtime_first_possession
+            and resolution.scoring_team == opponent_of(state, state.overtime_first_possession)
+        )
+        expected_phase = "game_over" if overtime_opening_safety else "free_kick"
+        if resolution.next_possession != state.possession or resolution.next_phase != expected_phase:
             raise EventTransitionError(
-                "after a safety, the conceding team must remain the pending free-kick team"
+                "safety must lead to the pending free kick, except a safety by the kicking team "
+                "on the receiving team's initial overtime possession, which ends the game"
             )
     elif resolution.event_type == "turnover_on_downs":
         if resolution.next_possession != opponent_of(state, state.possession):
@@ -230,7 +239,7 @@ def apply_event_resolution(
         )
 
     updated = advance_clock(state, resolution.elapsed_seconds)
-    if resolution.event_type == "safety":
+    if resolution.event_type == "safety" and resolution.next_phase != "game_over":
         updated = replace(updated, pending_free_kick=True)
     elif resolution.event_type == "free_kick":
         updated = replace(updated, pending_free_kick=False)
