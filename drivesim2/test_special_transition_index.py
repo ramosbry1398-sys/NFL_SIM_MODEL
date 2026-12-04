@@ -220,3 +220,64 @@ def test_special_event_without_next_live_play_remains_unsupported():
     assert not index.supports(sampled, "punt")
     with pytest.raises(SpecialTransitionError, match="missing_next_live_play"):
         index.resolve(_state(), sampled, "punt", 5)
+
+
+
+def test_punt_same_team_recovery_uses_structured_recovery_team_and_observed_spot():
+    raw = _raw()
+    event = raw.loc[raw["game_id"].eq("PUNT")].iloc[0].to_dict()
+    event.update({
+        "game_id": "PUNT_RECOVERED_BY_KICKING_TEAM",
+        "punt_blocked": 0,
+        "fumble_recovery_1_team": "HOME",
+    })
+    next_play = raw.loc[raw["game_id"].eq("PUNT")].iloc[1].to_dict()
+    next_play.update({
+        "game_id": "PUNT_RECOVERED_BY_KICKING_TEAM",
+        "posteam": "HOME",
+        "defteam": "AWAY",
+        "yardline_100": 55,
+        "down": 1,
+        "ydstogo": 10,
+    })
+    fixture = pd.concat([raw, pd.DataFrame([event, next_play])], ignore_index=True)
+    index = EmpiricalSpecialTransitionIndex(fixture, 2025, 2)
+    sampled = fixture.loc[
+        fixture["game_id"].eq("PUNT_RECOVERED_BY_KICKING_TEAM")
+        & fixture["play_type"].eq("punt")
+    ].iloc[0]
+    assert index.supports(sampled, "punt")
+    result = index.resolve(_state(), sampled, "punt", 6)
+    assert result.next_possession == "HOME"
+    assert result.next_yardline_100 == 55
+    assert result.next_down == 1
+    assert result.next_distance == 10
+    assert index.audit["same_team_punt_recoveries"] == 1
+
+
+def test_punt_same_team_recovery_requires_recovery_team_to_match_next_offense():
+    raw = _raw()
+    event = raw.loc[raw["game_id"].eq("PUNT")].iloc[0].to_dict()
+    event.update({
+        "game_id": "PUNT_RECOVERY_TEAM_MISMATCH",
+        "punt_blocked": 0,
+        "fumble_recovery_1_team": "AWAY",
+    })
+    next_play = raw.loc[raw["game_id"].eq("PUNT")].iloc[1].to_dict()
+    next_play.update({
+        "game_id": "PUNT_RECOVERY_TEAM_MISMATCH",
+        "posteam": "HOME",
+        "defteam": "AWAY",
+        "yardline_100": 55,
+        "down": 1,
+        "ydstogo": 10,
+    })
+    fixture = pd.concat([raw, pd.DataFrame([event, next_play])], ignore_index=True)
+    index = EmpiricalSpecialTransitionIndex(fixture, 2025, 2)
+    sampled = fixture.loc[
+        fixture["game_id"].eq("PUNT_RECOVERY_TEAM_MISMATCH")
+        & fixture["play_type"].eq("punt")
+    ].iloc[0]
+    assert not index.supports(sampled, "punt")
+    with pytest.raises(SpecialTransitionError, match="unexpected_next_possession"):
+        index.resolve(_state(), sampled, "punt", 6)
