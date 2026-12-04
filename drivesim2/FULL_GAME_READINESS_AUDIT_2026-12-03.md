@@ -114,3 +114,15 @@ The special transition index now permits a non-blocked punt's same-team recovery
 Two new regression tests cover a valid structured same-team punt recovery and a conflicting recovery-team label. The existing fail-closed test now verifies that a same-team continuation without recovery-team evidence remains unsupported.
 
 This implementation does not resolve the archive-wide 83-versus-80 kickoff recovery discrepancy, the 974-versus-943 return-touchdown discrepancy, overtime kicking-play opportunity tracking, returner/punter/kicker statlines, penalties, or complete special-teams return scoring. It does not establish empirical calibration or full-game readiness. No production changes, deployment, target-manifest changes, or large-batch simulation were performed.
+
+
+## 2026-12-04 overtime guard for same-team special recoveries
+
+- Research code commit: `89ae8c3dd534aa539d73fcc677d45816fb7f0e22`.
+- Connected-core gate: PASS (run `47440980625`).
+- Full research suite: **345 passed, 0 failed, 0 skipped** (run `47440980538`; 25.12 seconds).
+- CI evidence artifact: `15896797469`; ZIP SHA-256: `454d2ec2e984b34f622d91c33b935af719170c8fbddcae7b4bdbf4c3dbc36cc4`.
+
+The special-transition resolver now rejects same-team punt and field-goal recoveries during overtime until the separate Rule 16 kicking-play opportunity state is implemented. The regular-season evidence-gated same-team punt recovery remains available when recovery-team and next-live-offense fields agree. Regression tests cover blocked punt/field-goal recovery rejection in overtime and a structured same-team punt recovery in overtime.
+
+This is a deliberate fail-closed guard, not completion of overtime kicking-play opportunity rules. No empirical special-teams batch or full-game simulation was run in GitHub CI because the large raw/enriched archives remain in the user's Colab/Drive environment.
