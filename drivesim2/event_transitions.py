@@ -139,20 +139,20 @@ def apply_event_resolution(
         and resolution.overtime_possession_completed_by is None
     ):
         raise EventTransitionError(
-            "overtime possession-ending event requires explicit opportunity completion metadata"
+            "overtime possession-ending event requires explicit possession completion metadata"
         )
     if resolution.overtime_possession_completed_by is not None:
         if state.period != 5:
-            raise EventTransitionError("overtime opportunity completion is only valid in period 5")
+            raise EventTransitionError("overtime possession completion is only valid in period 5")
         if resolution.event_type not in possession_end_events:
             raise EventTransitionError(
                 f"{resolution.event_type} cannot explicitly complete an overtime opportunity"
             )
         if resolution.overtime_possession_completed_by not in (state.home_team, state.away_team):
-            raise EventTransitionError("overtime opportunity team must belong to this game")
+            raise EventTransitionError("overtime possession team must belong to this game")
         if resolution.overtime_possession_completed_by != state.possession:
             raise EventTransitionError(
-                "overtime opportunity completion must identify the offense whose opportunity ended"
+                "overtime possession completion must identify the offense whose initial possession ended"
             )
     if resolution.event_type == "free_kick" and not state.pending_free_kick:
         raise EventTransitionError("free_kick requires a pending safety free kick")
