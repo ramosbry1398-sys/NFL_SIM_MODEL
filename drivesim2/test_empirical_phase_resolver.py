@@ -109,3 +109,15 @@ def test_phase_resolver_blocks_kickoff_without_transition_index():
     )
     with pytest.raises(EmpiricalPhaseResolverError, match="kickoff transition index"):
         resolver(_state(), "kickoff", np.random.default_rng(6), context)
+
+def test_phase_resolver_fails_closed_for_empirical_safety_free_kick():
+    context = _Context()
+    resolver = EmpiricalPhaseResolver(
+        context, _Scrimmage(), _Events({"kickoff_attempt": 1})
+    )
+    with pytest.raises(
+        EmpiricalPhaseResolverError,
+        match="no validated empirical resolver for phase 'free_kick'",
+    ):
+        resolver(_state(), "free_kick", np.random.default_rng(7), context)
+
