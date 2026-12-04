@@ -100,6 +100,7 @@ class EmpiricalKickoffTransitionIndex:
             "invalid_next_spot": 0,
             "unexpected_next_possession": 0,
             "own_kickoff_recoveries_blocked": 0,
+            "own_kickoff_recovery_flag_missing": 0,
             "kickoff_posteam_missing": 0,
         }
         for event in kickoffs.to_dict("records"):
@@ -155,15 +156,20 @@ class EmpiricalKickoffTransitionIndex:
             # them into the simulated matchup. The structured own-recovery
             # flag is authoritative and blocks the event even when kickoff
             # posteam is absent. Same-team continuations are also blocked.
-            own_recovery = bool(
-                pd.to_numeric(
-                    pd.Series([event.get("own_kickoff_recovery")]),
-                    errors="coerce",
-                ).fillna(0).eq(1).iloc[0]
-            )
+            own_recovery_value = pd.to_numeric(
+                pd.Series([event.get("own_kickoff_recovery")]),
+                errors="coerce",
+            ).iloc[0]
             historical_kicking_team = event.get("posteam")
             historical_receiving_team = nxt.get("posteam")
-            if own_recovery:
+            if pd.isna(own_recovery_value) or own_recovery_value not in (0, 1):
+                self.transitions[key] = {
+                    **self.transitions[key],
+                    "status": "unsupported_missing_own_kickoff_recovery_flag",
+                }
+                self.audit["own_kickoff_recovery_flag_missing"] += 1
+                self.audit["unexpected_next_possession"] += 1
+            elif int(own_recovery_value) == 1:
                 self.transitions[key] = {
                     **self.transitions[key],
                     "status": "unsupported_own_kickoff_recovery",
