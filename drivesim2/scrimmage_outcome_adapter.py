@@ -164,6 +164,11 @@ def resolve_scrimmage_outcome(
             next_yardline_100=max(1, 100 - next_spot),
             elapsed_seconds=elapsed,
             next_phase=next_phase,
+            overtime_opportunity_completed_by=(
+                state.possession
+                if state.period == 5 and not state.overtime_second_possession_complete
+                else None
+            ),
         )
     else:
         next_down = state.down + 1
