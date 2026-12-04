@@ -175,10 +175,10 @@ class EmpiricalGameLoop:
                 raise
             state = transition.state
             phase_after = transition.next_phase
-            if resolution.overtime_opportunity_completed_by is not None:
+            if resolution.overtime_possession_completed_by is not None:
                 try:
                     state = complete_overtime_possession(
-                        state, resolution.overtime_opportunity_completed_by
+                        state, resolution.overtime_possession_completed_by
                     )
                 except GameStateError as exc:
                     raise GameLoopError(
@@ -194,7 +194,7 @@ class EmpiricalGameLoop:
                 and state.home_score != state.away_score
                 and (
                     resolution.points_awarded > 0
-                    or resolution.overtime_opportunity_completed_by is not None
+                    or resolution.overtime_possession_completed_by is not None
                 )
             ):
                 state = finish_game(state)
