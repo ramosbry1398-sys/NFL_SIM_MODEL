@@ -182,12 +182,12 @@ class EmpiricalGameLoop:
                     )
                 except GameStateError as exc:
                     raise GameLoopError(
-                        f"invalid overtime opportunity completion: {exc}"
+                        f"invalid overtime possession completion: {exc}"
                     ) from exc
 
-            # After both teams have had an opportunity, regular-season OT is
-            # sudden death: any subsequent score ends the game. A score during
-            # the second opportunity also ends the game if it leaves a leader.
+            # Once both initial offensive possessions have ended, a tied game
+            # is sudden death. A score that leaves a leader after the second
+            # possession ends also ends the game immediately.
             if (
                 state.period == 5
                 and state.overtime_second_possession_complete
