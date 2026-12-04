@@ -38,7 +38,17 @@ The new research-only game-model components are:
 - `kickoff_transition_index.py` / `test_kickoff_transition_index.py`:
   pairs a kickoff sample with the next live scrimmage row from the same
   historical game. It uses observed next possession and field position,
-  conditions the kickoff draw at league level, and blocks return touchdowns.
+  conditions the kickoff draw at league level, blocks return touchdowns, and
+  requires an explicit structured own-kickoff-recovery flag. Explicit own
+  recoveries, same-team continuations, and missing/invalid recovery flags fail
+  closed; no own-recovery transition is enabled.
+- `source_transition_reconciliation.py` /
+  `test_source_transition_reconciliation.py`: read-only audit of structured
+  kickoff, punt, field-goal, return-touchdown, and penalty source flags, with
+  archive-wide/regular-season count splits and next-live-scrimmage row context.
+  `COLAB_SPECIAL_TRANSITION_RECONCILIATION.md` loads the exact branch helper,
+  hashes the raw Drive PBP, and saves a row-level evidence export. It does not
+  authorize or enable any transition.
 - `special_transition_index.py` / `test_special_transition_index.py`:
   resolves punts and field goals from observed next-live-play continuations.
   Made field goals enter the kickoff phase; missed field goals and punts use
