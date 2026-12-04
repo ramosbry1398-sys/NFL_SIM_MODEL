@@ -160,9 +160,9 @@ def test_overtime_special_events_complete_only_when_possession_ends():
         _state(period=5, overtime_first_possession="HOME"),
         _raw().loc[_raw()["game_id"].eq("PUNT_BLOCK")].iloc[0], "punt", 5,
     )
-    assert punt.overtime_opportunity_completed_by == "HOME"
-    assert made_fg.overtime_opportunity_completed_by == "HOME"
-    assert blocked_punt.overtime_opportunity_completed_by is None
+    assert punt.overtime_possession_completed_by == "HOME"
+    assert made_fg.overtime_possession_completed_by == "HOME"
+    assert blocked_punt.overtime_possession_completed_by is None
 
 
 def test_unknown_field_goal_result_isolated_to_that_sample():
