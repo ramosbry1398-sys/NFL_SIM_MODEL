@@ -95,7 +95,7 @@ class EmpiricalKickoffTransitionIndex:
         self.free_kick_keys: set[tuple[str, str]] = set()
         self.free_kick_pair_audit = {
             "safety_rows": 0, "paired": 0, "team_mapping_mismatch": 0,
-            "missing_following_kickoff": 0,
+            "missing_following_kickoff": 0, "intervening_live_play": 0,
         }
         if {"safety", "defteam"}.issubset(frame.columns):
             ordered = frame.sort_values(["game_id", "_play_id_num"], kind="stable")
@@ -116,6 +116,15 @@ class EmpiricalKickoffTransitionIndex:
                         self.free_kick_pair_audit["missing_following_kickoff"] += 1
                         continue
                     kick = following[0]
+                    intervening = [
+                        r for r in records
+                        if safety_play < float(r["_play_id_num"]) < float(kick["_play_id_num"])
+                        and r.get("_action") in {"pass", "run"}
+                        and pd.to_numeric(pd.Series([r.get("no_play")]), errors="coerce").fillna(0).iloc[0] != 1
+                    ]
+                    if intervening:
+                        self.free_kick_pair_audit["intervening_live_play"] += 1
+                        continue
                     if (
                         pd.isna(safety_row.get("defteam")) or pd.isna(safety_row.get("posteam"))
                         or pd.isna(kick.get("posteam")) or pd.isna(kick.get("defteam"))
