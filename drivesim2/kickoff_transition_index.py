@@ -238,21 +238,21 @@ class EmpiricalKickoffTransitionIndex:
                 else:
                     self.audit["paired"] += 1
             elif (
-                pd.isna(nxt.get("posteam"))
-                or str(historical_receiving_team) != str(nxt.get("posteam"))
-            ):
-                self.transitions[key] = {
-                    **self.transitions[key],
-                    "status": "unsupported_receiver_possession_mismatch",
-                }
-                self.audit["unexpected_next_possession"] += 1
-            elif (
                 pd.notna(historical_kicking_team)
                 and str(historical_kicking_team) == str(nxt.get("posteam"))
             ):
                 self.transitions[key] = {
                     **self.transitions[key],
                     "status": "unsupported_same_team_recovery",
+                }
+                self.audit["unexpected_next_possession"] += 1
+            elif (
+                pd.isna(nxt.get("posteam"))
+                or str(historical_receiving_team) != str(nxt.get("posteam"))
+            ):
+                self.transitions[key] = {
+                    **self.transitions[key],
+                    "status": "unsupported_receiver_possession_mismatch",
                 }
                 self.audit["unexpected_next_possession"] += 1
             else:
