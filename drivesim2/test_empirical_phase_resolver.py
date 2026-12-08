@@ -132,7 +132,7 @@ def test_phase_resolver_routes_kickoff_return_attribution_to_statline_recorder()
     row = {
         "game_id": "G1", "play_id": 10,
         "kickoff_returner_player_id": "RET1",
-        "kickoff_return_yards": 23,
+        "return_yards": 23,
     }
     context = _Context()
     scrimmage = RecordingScrimmage()
