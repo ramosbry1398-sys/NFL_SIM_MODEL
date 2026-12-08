@@ -36,7 +36,9 @@ def _raw_events():
             "field_goal_attempt": 0, "field_goal_result": None, "kick_distance": 45,
             "punt_attempt": 1, "punt_blocked": int(i == 0), "punt_inside_twenty": int(i < 8),
             "punt_in_endzone": 0, "punt_out_of_bounds": 0, "punt_downed": 0,
-            "punt_fair_catch": 0, "return_yards": i % 9, "kickoff_attempt": 0,
+            "punt_fair_catch": 0, "return_yards": i % 9,
+            "punt_returner_player_id": "punt_ret" if i % 9 else None,
+            "kickoff_attempt": 0,
             "kickoff_returner_player_id": None, "kickoff_return_yards": np.nan,
             "kickoff_touchback": 0, "kickoff_in_endzone": 0, "kickoff_out_of_bounds": 0,
             "kickoff_downed": 0, "kickoff_fair_catch": 0, "extra_point_attempt": 0,
@@ -127,6 +129,7 @@ def test_punt_sampler_preserves_punt_specific_outcome_fields():
     assert result["row"]["punt_attempt"] == 1
     assert "punt_inside_twenty" in result["row"]
     assert result["row"]["return_yards"] >= 0
+    assert "punt_returner_player_id" in result["row"]
 
 
 def test_kickoff_sampler_preserves_kickoff_return_and_touchback():
