@@ -119,9 +119,9 @@ def test_phase_resolver_fails_closed_for_empirical_safety_free_kick():
     )
     with pytest.raises(
         EmpiricalPhaseResolverError,
-        match="no validated empirical resolver for phase 'free_kick'",
+        match="kickoff transition index",
     ):
-        resolver(_state(), "free_kick", np.random.default_rng(7), context)
+        resolver(_state(pending_free_kick=True), "free_kick", np.random.default_rng(7), context)
 
 def test_phase_resolver_routes_kickoff_return_attribution_to_statline_recorder():
     class RecordingScrimmage(_Scrimmage):
@@ -146,3 +146,35 @@ def test_phase_resolver_routes_kickoff_return_attribution_to_statline_recorder()
     )
     assert result.event_type == "kickoff"
     assert scrimmage.returns == [(row, "kickoff", "AWAY")]
+
+
+def test_phase_resolver_routes_pending_safety_free_kick_through_safety_pool():
+    class SafetyKickoffIndex(_KickoffIndex):
+        def __init__(self):
+            super().__init__()
+            self.event_types = []
+
+        def supports_free_kick(self, row):
+            return bool(row.get("safety_restart", False))
+
+        def resolve(self, state, row, event_type="kickoff"):
+            self.event_types.append(event_type)
+            from event_transitions import EventResolution
+            return EventResolution(
+                event_type=event_type, event_team=state.possession,
+                next_possession="AWAY", next_yardline_100=75,
+                elapsed_seconds=8, next_phase="scrimmage",
+            )
+
+    context = _Context()
+    row = {"game_id": "G1", "play_id": 10, "safety_restart": True}
+    events = _Events(row)
+    index = SafetyKickoffIndex()
+    resolver = EmpiricalPhaseResolver(context, _Scrimmage(), events, kickoff_index=index)
+    result = resolver(
+        _state(pending_free_kick=True), "free_kick",
+        np.random.default_rng(17), context,
+    )
+    assert result.event_type == "free_kick"
+    assert index.event_types == ["free_kick"]
+    assert events.calls == [("kickoff", "__DRIVESIM2_LEAGUE__")]
