@@ -29,11 +29,13 @@ class _Events:
         return {"event": event, "team": team, "source": "team_recent", "n": 35, "row": self.row}
 
 
-def _state():
-    return GameState(
+def _state(**changes):
+    values = dict(
         home_team="HOME", away_team="AWAY", possession="HOME",
         seconds_remaining=0, yardline_100=85, down=1, distance=10,
     )
+    values.update(changes)
+    return GameState(**values)
 
 
 def test_phase_resolver_uses_empirical_try_choice_and_result():
