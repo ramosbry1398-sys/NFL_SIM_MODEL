@@ -72,7 +72,7 @@ def _raw_events():
             "field_goal_attempt": 0, "field_goal_result": None, "kick_distance": 64,
             "punt_attempt": 0, "punt_blocked": 0, "punt_inside_twenty": 0,
             "punt_in_endzone": 0, "punt_out_of_bounds": 0, "punt_downed": 0,
-            "punt_fair_catch": 0, "return_yards": 0, "kickoff_attempt": 1,
+            "punt_fair_catch": 0, "return_yards": 25 if i % 2 else 0, "kickoff_attempt": 1,
             "kickoff_returner_player_id": "ret1" if i % 2 else None,
             "kickoff_return_yards": 25 if i % 2 else np.nan,
             "kickoff_touchback": int(i % 2 == 0), "kickoff_in_endzone": 1,
@@ -295,3 +295,10 @@ def test_kickoff_sampler_can_filter_to_validated_transition_rows_before_threshol
     )
     assert result["n"] == 17
     assert result["row"]["kickoff_returner_player_id"] == "ret1"
+
+def test_kickoff_sampler_uses_raw_return_yards_without_legacy_column():
+    raw = _raw_events().drop(columns=["kickoff_return_yards"])
+    sampler = EmpiricalEventSampler(raw, 2025, 10, 2, min_sample=10)
+    result = sampler.sample("kickoff", "GB", np.random.default_rng(22))
+    assert result["row"]["return_yards"] in {0, 25}
+    assert "kickoff_return_yards" not in result["row"]
