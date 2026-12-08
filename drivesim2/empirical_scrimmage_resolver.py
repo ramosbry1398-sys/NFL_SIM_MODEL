@@ -193,6 +193,70 @@ class EmpiricalScrimmageResolver:
         stats[f"{event_type}_return_yards"] += int(numeric_yards)
         return True
 
+    def record_special_teams_kick(
+        self,
+        row: Any,
+        event_type: str,
+        expected_kicking_team: str,
+    ) -> bool:
+        """Credit a kicker or punter from explicit source player and distance fields."""
+        if event_type not in {"field_goal", "punt"}:
+            raise EmpiricalResolverError(
+                "special-teams kick type must be field_goal or punt"
+            )
+        id_column = "kicker_player_id" if event_type == "field_goal" else "punter_player_id"
+        player_value = row.get(id_column)
+        if player_value is None or pd.isna(player_value) or str(player_value).strip() == "":
+            return False
+        player_id = str(player_value).strip()
+        if player_id not in self._stats:
+            raise EmpiricalResolverError(
+                f"{event_type} player {player_id!r} is absent from the pregame matchup profiles"
+            )
+        distance_value = row.get("kick_distance")
+        if distance_value is None or pd.isna(distance_value):
+            raise EmpiricalResolverError(
+                f"{id_column} is present but kick_distance is missing"
+            )
+        try:
+            distance = float(distance_value)
+        except (TypeError, ValueError):
+            raise EmpiricalResolverError("kick_distance is not numeric") from None
+        if not np.isfinite(distance) or distance < 0 or distance % 1 != 0:
+            raise EmpiricalResolverError(
+                "kick_distance must be a finite non-negative integer"
+            )
+        stats = self._stats[player_id]
+        if str(stats["team"]) != str(expected_kicking_team):
+            raise EmpiricalResolverError(
+                f"{event_type} player team mismatch: player={player_id!r}, "
+                f"player_team={stats['team']!r}, expected={expected_kicking_team!r}"
+            )
+        if event_type == "punt":
+            stats["punts"] += 1
+            stats["punt_kick_distance"] += int(distance)
+            return True
+
+        result_value = row.get("field_goal_result")
+        if result_value is None or pd.isna(result_value):
+            raise EmpiricalResolverError(
+                "kicker_player_id is present but field_goal_result is missing"
+            )
+        result = str(result_value).strip().lower().replace("-", "_").replace(" ", "_")
+        if result not in {"good", "made", "missed", "miss", "no_good", "blocked"}:
+            raise EmpiricalResolverError(
+                f"unsupported field_goal_result for kicker statline: {result_value!r}"
+            )
+        stats["field_goal_attempts"] += 1
+        stats["field_goal_kick_yards"] += int(distance)
+        if result in {"good", "made"}:
+            stats["field_goals_made"] += 1
+        else:
+            stats["field_goals_missed"] += 1
+            if result == "blocked":
+                stats["field_goals_blocked"] += 1
+        return True
+
     def _apply_player_outcome(
         self, action: str, team_profiles: pd.DataFrame, primary: pd.Series,
         row: Any, rng: np.random.Generator,
@@ -300,6 +364,10 @@ class EmpiricalScrimmageResolver:
             resolution = self.special_transition_index.resolve(
                 state, special_row, action, elapsed
             )
+            if action in {"punt", "field_goal"}:
+                self.record_special_teams_kick(
+                    special_row, action, state.possession
+                )
             if action == "punt":
                 receiving_team = (
                     state.away_team if state.possession == state.home_team
