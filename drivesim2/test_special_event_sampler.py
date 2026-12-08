@@ -14,7 +14,7 @@ def _raw_events():
             "play_type": "field_goal", "posteam": "CHI" if i % 2 else "GB",
             "penalty_team": None, "field_goal_attempt": 1,
             "field_goal_result": "made" if i % 3 else "missed",
-            "kick_distance": 38 + i % 20, "punt_attempt": 0, "punt_blocked": 0,
+            "kick_distance": 38 + i % 20, "kicker_player_id": "K1", "punt_attempt": 0, "punt_blocked": 0,
             "punt_inside_twenty": 0, "punt_in_endzone": 0, "punt_out_of_bounds": 0,
             "punt_downed": 0, "punt_fair_catch": 0, "return_yards": 0,
             "kickoff_attempt": 0, "kickoff_returner_player_id": None,
@@ -34,7 +34,7 @@ def _raw_events():
             "season": 2025, "week": 9, "game_date": "2025-10-25",
             "play_type": "punt", "posteam": "CHI", "penalty_team": None,
             "field_goal_attempt": 0, "field_goal_result": None, "kick_distance": 45,
-            "punt_attempt": 1, "punt_blocked": int(i == 0), "punt_inside_twenty": int(i < 8),
+            "punt_attempt": 1, "punter_player_id": "P1", "punt_blocked": int(i == 0), "punt_inside_twenty": int(i < 8),
             "punt_in_endzone": 0, "punt_out_of_bounds": 0, "punt_downed": 0,
             "punt_fair_catch": 0, "return_yards": i % 9,
             "punt_returner_player_id": "punt_ret" if i % 9 else None,
@@ -120,6 +120,7 @@ def test_field_goal_sampler_uses_actual_attempt_and_outcome_fields():
     result = sampler.sample("field_goal", "CHI", np.random.default_rng(4))
     assert result["row"]["field_goal_result"] in {"made", "missed"}
     assert result["row"]["kick_distance"] >= 18
+    assert result["row"]["kicker_player_id"] == "K1"
     assert result["source"] in {"team_recent", "team_full", "league_recent", "league_full"}
 
 
@@ -130,6 +131,7 @@ def test_punt_sampler_preserves_punt_specific_outcome_fields():
     assert "punt_inside_twenty" in result["row"]
     assert result["row"]["return_yards"] >= 0
     assert "punt_returner_player_id" in result["row"]
+    assert result["row"]["punter_player_id"] == "P1"
 
 
 def test_kickoff_sampler_preserves_kickoff_return_and_touchback():
