@@ -109,6 +109,11 @@ class EmpiricalPhaseResolver:
                 )
             row = sampled["row"]
             resolution = self.kickoff_index.resolve(state, row)
+            record_return = getattr(
+                self.scrimmage_resolver, "record_special_teams_return", None
+            )
+            if callable(record_return):
+                record_return(row, "kickoff", resolution.next_possession)
             self.kickoff_audit.append(KickoffSampleAudit(
                 event_index=len(self.kickoff_audit),
                 kicking_team=state.possession,
