@@ -310,7 +310,7 @@ def test_special_teams_return_statlines_require_explicit_player_and_yards():
     )
 
     assert resolver.record_special_teams_return(
-        {"punt_returner_player_id": "RET1", "punt_return_yards": 14},
+        {"punt_returner_player_id": "RET1", "return_yards": 14},
         "punt", "AWAY",
     )
     assert resolver.record_special_teams_return(
@@ -329,10 +329,10 @@ def test_special_teams_return_statlines_require_explicit_player_and_yards():
 @pytest.mark.parametrize(
     "row,event_type,team,error",
     [
-        ({"punt_return_yards": 9}, "punt", "AWAY", "without punt_returner_player_id"),
-        ({"punt_returner_player_id": "RET1"}, "punt", "AWAY", "punt_return_yards is missing"),
-        ({"punt_returner_player_id": "MISSING", "punt_return_yards": 9}, "punt", "AWAY", "absent from the pregame"),
-        ({"punt_returner_player_id": "RB1", "punt_return_yards": 9}, "punt", "AWAY", "team mismatch"),
+        ({"return_yards": 9}, "punt", "AWAY", "without punt_returner_player_id"),
+        ({"punt_returner_player_id": "RET1"}, "punt", "AWAY", "return_yards is missing"),
+        ({"punt_returner_player_id": "MISSING", "return_yards": 9}, "punt", "AWAY", "absent from the pregame"),
+        ({"punt_returner_player_id": "RB1", "return_yards": 9}, "punt", "AWAY", "team mismatch"),
         ({"kickoff_returner_player_id": "RET1", "kickoff_return_yards": -1}, "kickoff", "AWAY", "non-negative integer"),
     ],
 )
@@ -362,7 +362,7 @@ def test_empirical_punt_path_credits_observed_returner_and_yards():
                 "row": {
                     "game_id": "P1", "play_id": 10,
                     "punt_returner_player_id": "AWAY_RET",
-                    "punt_return_yards": 18,
+                    "return_yards": 18,
                 },
             }
 
