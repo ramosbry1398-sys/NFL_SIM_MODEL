@@ -36,6 +36,7 @@ class TrySampleAudit:
 @dataclass(frozen=True)
 class KickoffSampleAudit:
     event_index: int
+    phase: str
     kicking_team: str
     next_possession: str
     outcome_source: str
@@ -121,6 +122,7 @@ class EmpiricalPhaseResolver:
                 record_return(row, "kickoff", resolution.next_possession)
             self.kickoff_audit.append(KickoffSampleAudit(
                 event_index=len(self.kickoff_audit),
+                phase=phase,
                 kicking_team=state.possession,
                 next_possession=resolution.next_possession,
                 outcome_source=str(sampled.get("source", "unknown")),
