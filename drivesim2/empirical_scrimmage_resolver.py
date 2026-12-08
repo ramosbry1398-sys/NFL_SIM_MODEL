@@ -99,6 +99,7 @@ class EmpiricalScrimmageResolver:
         self.receiver_efficiency_shrinkage = float(receiver_efficiency_shrinkage)
         self.audit: list[ScrimmageSampleAudit] = []
         self.special_audit: list[SpecialSampleAudit] = []
+        self.return_attribution_audit: list[dict[str, Any]] = []
         self.sampled_rows: list[dict[str, Any]] = []
         self._stats = {
             str(row["player_id"]): _new_player_stats(row, simulation_id)
@@ -113,6 +114,7 @@ class EmpiricalScrimmageResolver:
             self.simulation_id = simulation_id
         self.audit.clear()
         self.special_audit.clear()
+        self.return_attribution_audit.clear()
         self.sampled_rows.clear()
         self._stats = {
             str(row["player_id"]): _new_player_stats(row, self.simulation_id)
@@ -142,39 +144,47 @@ class EmpiricalScrimmageResolver:
                 "special-teams return type must be kickoff or punt"
             )
         id_column = f"{event_type}_returner_player_id"
-        yards_column = "kickoff_return_yards" if event_type == "kickoff" else "return_yards"
+        yards_column = "return_yards"
         player_value = row.get(id_column)
         yards_value = row.get(yards_column)
         has_player = player_value is not None and not pd.isna(player_value) and str(player_value).strip() != ""
         has_yards = yards_value is not None and not pd.isna(yards_value)
 
-        if not has_player:
-            if has_yards:
-                try:
-                    observed_yards = float(yards_value)
-                except (TypeError, ValueError):
-                    raise EmpiricalResolverError(
-                        f"{yards_column} is not numeric"
-                    ) from None
-                if not np.isfinite(observed_yards) or observed_yards != 0:
-                    raise EmpiricalResolverError(
-                        f"{yards_column} has return yardage without {id_column}"
-                    )
-            return False
         if not has_yards:
-            raise EmpiricalResolverError(
-                f"{id_column} is present but {yards_column} is missing"
-            )
-
-        player_id = str(player_value).strip()
-        if player_id not in self._stats:
-            raise EmpiricalResolverError(
-                f"returner {player_id!r} is absent from the pregame matchup profiles"
-            )
+            if has_player:
+                self.return_attribution_audit.append({
+                    "event_type": event_type,
+                    "player_id": str(player_value).strip(),
+                    "reason": "missing_return_yards",
+                })
+            return False
         try:
             numeric_yards = float(yards_value)
         except (TypeError, ValueError):
             raise EmpiricalResolverError(f"{yards_column} is not numeric") from None
+        if not np.isfinite(numeric_yards) or numeric_yards < 0 or numeric_yards % 1 != 0:
+            raise EmpiricalResolverError(
+                f"{yards_column} must be a finite non-negative integer"
+            )
+        if not has_player:
+            if numeric_yards > 0:
+                self.return_attribution_audit.append({
+                    "event_type": event_type,
+                    "player_id": None,
+                    "reason": "missing_returner_player_id",
+                    "yards": int(numeric_yards),
+                })
+            return False
+
+        player_id = str(player_value).strip()
+        if player_id not in self._stats:
+            self.return_attribution_audit.append({
+                "event_type": event_type,
+                "player_id": player_id,
+                "reason": "returner_not_in_matchup_profiles",
+                "yards": int(numeric_yards),
+            })
+            return False
         if (
             not np.isfinite(numeric_yards)
             or numeric_yards < 0
