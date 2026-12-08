@@ -151,12 +151,18 @@ class EmpiricalScrimmageResolver:
         has_yards = yards_value is not None and not pd.isna(yards_value)
 
         if not has_yards:
+            if event_type == "kickoff":
+                if has_player:
+                    self.return_attribution_audit.append({
+                        "event_type": event_type,
+                        "player_id": str(player_value).strip(),
+                        "reason": "missing_return_yards",
+                    })
+                return False
             if has_player:
-                self.return_attribution_audit.append({
-                    "event_type": event_type,
-                    "player_id": str(player_value).strip(),
-                    "reason": "missing_return_yards",
-                })
+                raise EmpiricalResolverError(
+                    f"{id_column} is present but {yards_column} is missing"
+                )
             return False
         try:
             numeric_yards = float(yards_value)
@@ -167,24 +173,34 @@ class EmpiricalScrimmageResolver:
                 f"{yards_column} must be a finite non-negative integer"
             )
         if not has_player:
-            if numeric_yards > 0:
-                self.return_attribution_audit.append({
-                    "event_type": event_type,
-                    "player_id": None,
-                    "reason": "missing_returner_player_id",
-                    "yards": int(numeric_yards),
-                })
+            if event_type == "kickoff":
+                if numeric_yards > 0:
+                    self.return_attribution_audit.append({
+                        "event_type": event_type,
+                        "player_id": None,
+                        "reason": "missing_returner_player_id",
+                        "yards": int(numeric_yards),
+                    })
+                return False
+            if numeric_yards != 0:
+                raise EmpiricalResolverError(
+                    f"{yards_column} has return yardage without {id_column}"
+                )
             return False
 
         player_id = str(player_value).strip()
         if player_id not in self._stats:
-            self.return_attribution_audit.append({
-                "event_type": event_type,
-                "player_id": player_id,
-                "reason": "returner_not_in_matchup_profiles",
-                "yards": int(numeric_yards),
-            })
-            return False
+            if event_type == "kickoff":
+                self.return_attribution_audit.append({
+                    "event_type": event_type,
+                    "player_id": player_id,
+                    "reason": "returner_not_in_matchup_profiles",
+                    "yards": int(numeric_yards),
+                })
+                return False
+            raise EmpiricalResolverError(
+                f"returner {player_id!r} is absent from the pregame matchup profiles"
+            )
         if (
             not np.isfinite(numeric_yards)
             or numeric_yards < 0
