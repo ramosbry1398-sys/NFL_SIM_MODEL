@@ -206,8 +206,10 @@ class EmpiricalKickoffTransitionIndex:
                 pd.Series([event.get("own_kickoff_recovery")]),
                 errors="coerce",
             ).iloc[0]
-            historical_kicking_team = event.get("posteam")
-            historical_receiving_team = nxt.get("posteam")
+            # nflverse kickoff posteam identifies the receiving team;
+            # defteam identifies the kicking team.
+            historical_kicking_team = event.get("defteam")
+            historical_receiving_team = event.get("posteam")
             if pd.isna(own_recovery_value) or own_recovery_value not in (0, 1):
                 self.transitions[key] = {
                     **self.transitions[key],
@@ -222,12 +224,38 @@ class EmpiricalKickoffTransitionIndex:
                 }
                 self.audit["own_kickoff_recoveries_blocked"] += 1
                 self.audit["unexpected_next_possession"] += 1
-            elif pd.isna(historical_kicking_team):
-                # Missing posteam is common in kickoff rows. It is only safe
-                # to accept as an ordinary kickoff when the structured own
-                # recovery flag is explicitly present and false (required
-                # above); absence of the flag fails at index construction.
+            elif pd.isna(historical_receiving_team):
                 self.audit["kickoff_posteam_missing"] += 1
+                if (
+                    pd.notna(historical_kicking_team)
+                    and str(historical_kicking_team) == str(nxt.get("posteam"))
+                ):
+                    self.transitions[key] = {
+                        **self.transitions[key],
+                        "status": "unsupported_same_team_recovery",
+                    }
+                    self.audit["unexpected_next_possession"] += 1
+                else:
+                    self.audit["paired"] += 1
+            elif (
+                pd.isna(nxt.get("posteam"))
+                or str(historical_receiving_team) != str(nxt.get("posteam"))
+            ):
+                self.transitions[key] = {
+                    **self.transitions[key],
+                    "status": "unsupported_receiver_possession_mismatch",
+                }
+                self.audit["unexpected_next_possession"] += 1
+            elif (
+                pd.notna(historical_kicking_team)
+                and str(historical_kicking_team) == str(nxt.get("posteam"))
+            ):
+                self.transitions[key] = {
+                    **self.transitions[key],
+                    "status": "unsupported_same_team_recovery",
+                }
+                self.audit["unexpected_next_possession"] += 1
+            else:
                 self.audit["paired"] += 1
             elif (
                 pd.notna(historical_receiving_team)
