@@ -257,17 +257,6 @@ class EmpiricalKickoffTransitionIndex:
                 self.audit["unexpected_next_possession"] += 1
             else:
                 self.audit["paired"] += 1
-            elif (
-                pd.notna(historical_receiving_team)
-                and str(historical_kicking_team) == str(historical_receiving_team)
-            ):
-                self.transitions[key] = {
-                    **self.transitions[key],
-                    "status": "unsupported_same_team_recovery",
-                }
-                self.audit["unexpected_next_possession"] += 1
-            else:
-                self.audit["paired"] += 1
 
     def supports(self, row: Any) -> bool:
         """Whether a sampled kickoff has a validated pregame continuation."""
