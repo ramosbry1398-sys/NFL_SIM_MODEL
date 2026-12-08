@@ -22,8 +22,10 @@ class _Events:
         self.row = row
         self.calls = []
 
-    def sample(self, event, team, rng):
+    def sample(self, event, team, rng, row_filter=None):
         self.calls.append((event, team))
+        if row_filter is not None and not row_filter(self.row):
+            raise ValueError("row rejected by support filter")
         return {"event": event, "team": team, "source": "team_recent", "n": 35, "row": self.row}
 
 
