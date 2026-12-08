@@ -57,7 +57,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
         "required": ("kick_distance",),
         "nonnull": ("kick_distance",),
         "outcomes": ("kick_distance", "kickoff_returner_player_id",
-                     "kickoff_return_yards", "kickoff_touchback",
+                     "return_yards", "kickoff_touchback",
                      "kickoff_in_endzone", "kickoff_out_of_bounds",
                      "kickoff_downed", "kickoff_fair_catch"),
     },
@@ -186,7 +186,7 @@ class EmpiricalEventSampler:
             "season_type", "play_type", "posteam", "defteam",
             "yardline_100", "qtr", "game_seconds_remaining",
             "return_touchdown", "down", "ydstogo", "punt_blocked",
-            "return_team", "yrdln", "kickoff_return_yards",
+            "return_team", "yrdln", "return_yards",
             "kickoff_touchback", "kickoff_in_endzone",
             "kickoff_out_of_bounds", "kickoff_downed",
             "kickoff_fair_catch", "kickoff_returner_player_id",
@@ -287,11 +287,15 @@ class EmpiricalEventSampler:
         }
 
     def sample(self, event: str, team: str,
-               rng: np.random.Generator) -> dict[str, Any]:
+               rng: np.random.Generator,
+               row_filter: Callable[[dict[str, Any]], bool] | None = None) -> dict[str, Any]:
         spec = _EVENT_SPECS.get(event)
         if spec is None:
             raise EventSamplerError(f"unknown empirical event: {event}")
         candidates = self._event_frame(event)
+        if row_filter is not None:
+            keep = candidates.apply(lambda row: bool(row_filter(row)), axis=1)
+            candidates = candidates.loc[keep].copy()
         candidates["_event_team"] = candidates[spec["team_col"]].astype("string")
         tiers = (("team_recent", True, True), ("team_full", True, False),
                  ("league_recent", False, True), ("league_full", False, False))
