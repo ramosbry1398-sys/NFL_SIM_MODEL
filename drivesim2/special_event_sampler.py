@@ -48,7 +48,7 @@ _EVENT_SPECS: dict[str, dict[str, Any]] = {
         "nonnull": ("kick_distance",),
         "outcomes": ("punt_blocked", "kick_distance", "punt_inside_twenty",
                      "punt_in_endzone", "punt_out_of_bounds", "punt_downed",
-                     "punt_fair_catch", "return_yards"),
+                     "punt_fair_catch", "punt_returner_player_id", "return_yards"),
     },
     "kickoff": {
         "mask_columns": ("kickoff_attempt",),
