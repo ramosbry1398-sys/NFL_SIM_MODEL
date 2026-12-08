@@ -138,7 +138,7 @@ def test_kickoff_sampler_preserves_kickoff_return_and_touchback():
     sampler = EmpiricalEventSampler(_raw_events(), 2025, 10, 2, min_sample=10)
     result = sampler.sample("kickoff", "GB", np.random.default_rng(2))
     assert result["row"]["kickoff_attempt"] == 1
-    assert "kickoff_return_yards" in result["row"]
+    assert "return_yards" in result["row"]
     assert "kickoff_touchback" in result["row"]
 
 
@@ -175,7 +175,7 @@ def test_coverage_reports_actual_nonnull_outcome_fields():
     report = sampler.coverage()
     assert report["kickoff"]["schema_ready"]
     assert report["kickoff"]["event_rows"] == 35
-    assert report["kickoff"]["outcome_fields"]["kickoff_return_yards"]["non_null"] == 17
+    assert report["kickoff"]["outcome_fields"]["return_yards"]["non_null"] == 35
 
 
 def test_full_source_event_audit_reports_team_counts_and_outcome_coverage():
@@ -183,7 +183,7 @@ def test_full_source_event_audit_reports_team_counts_and_outcome_coverage():
     kickoff = report["events"]["kickoff"]
     assert kickoff["event_rows"] == 35
     assert kickoff["team_counts"] == {"GB": 35}
-    assert kickoff["outcomes"]["kickoff_return_yards"]["non_null"] == 17
+    assert kickoff["outcomes"]["return_yards"]["non_null"] == 35
     assert kickoff["outcomes"]["kickoff_touchback"]["value_counts"] == {"1": 18, "0": 17}
     penalty = report["events"]["penalty"]
     assert penalty["complete_required_rows"] == 35
@@ -284,3 +284,14 @@ def test_support_audit_retains_flag_columns_for_flag_driven_events():
         ].iloc[0]
         assert row["tier_counts"]["team_recent"] >= 35
         assert row["selected_source"] == "team_recent"
+
+
+def test_kickoff_sampler_can_filter_to_validated_transition_rows_before_threshold():
+    raw = _raw_events()
+    sampler = EmpiricalEventSampler(raw, 2025, 10, 2, min_sample=10)
+    result = sampler.sample(
+        "kickoff", "__DRIVESIM2_LEAGUE__", np.random.default_rng(19),
+        row_filter=lambda row: row.get("kickoff_returner_player_id") == "ret1",
+    )
+    assert result["n"] == 17
+    assert result["row"]["kickoff_returner_player_id"] == "ret1"
