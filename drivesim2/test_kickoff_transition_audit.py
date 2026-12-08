@@ -94,8 +94,9 @@ def test_audit_reports_alias_equality_without_assuming_semantic_equivalence():
     raw.loc[raw.index[0], "kickoff_return_yards"] = 24
     target = _targets()
     report = audit_kickoff_transition_pools(raw, target, recent_weeks=2, min_sample=3)
-    alias = report["row_relationship_checks"]["kickoff_vs_generic_return_yards"]
-    assert alias["different"] > 0
+    # The production sampler now uses nflverse's generic return_yards field;
+    # the obsolete kickoff_return_yards alias is not part of its sampled schema.
+    assert "kickoff_vs_generic_return_yards" not in report["row_relationship_checks"]
     assert report["semantic_approval"] is False
     assert report["execution_gate"].startswith("blocked_")
 
