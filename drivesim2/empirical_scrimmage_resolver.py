@@ -121,8 +121,77 @@ class EmpiricalScrimmageResolver:
 
     @property
     def statlines(self) -> pd.DataFrame:
-        """Current offensive player statlines, including zero-volume profiles."""
+        """Current player statlines, including zero-volume matchup profiles."""
         return pd.DataFrame(list(self._stats.values()))
+
+    def record_special_teams_return(
+        self,
+        row: Any,
+        event_type: str,
+        expected_return_team: str,
+    ) -> bool:
+        """Credit a return only from an explicit returner ID and dedicated yards field.
+
+        Touchbacks and non-return plays have neither field and add no return.
+        A populated return yardage without a returner, a missing yardage value
+        for an identified returner, or a returner outside the receiving team
+        fails closed rather than fabricating a player attribution.
+        """
+        if event_type not in {"kickoff", "punt"}:
+            raise EmpiricalResolverError(
+                "special-teams return type must be kickoff or punt"
+            )
+        id_column = f"{event_type}_returner_player_id"
+        yards_column = f"{event_type}_return_yards"
+        player_value = row.get(id_column)
+        yards_value = row.get(yards_column)
+        has_player = player_value is not None and not pd.isna(player_value) and str(player_value).strip() != ""
+        has_yards = yards_value is not None and not pd.isna(yards_value)
+
+        if not has_player:
+            if has_yards:
+                try:
+                    observed_yards = float(yards_value)
+                except (TypeError, ValueError):
+                    raise EmpiricalResolverError(
+                        f"{yards_column} is not numeric"
+                    ) from None
+                if not np.isfinite(observed_yards) or observed_yards != 0:
+                    raise EmpiricalResolverError(
+                        f"{yards_column} has return yardage without {id_column}"
+                    )
+            return False
+        if not has_yards:
+            raise EmpiricalResolverError(
+                f"{id_column} is present but {yards_column} is missing"
+            )
+
+        player_id = str(player_value).strip()
+        if player_id not in self._stats:
+            raise EmpiricalResolverError(
+                f"returner {player_id!r} is absent from the pregame matchup profiles"
+            )
+        try:
+            numeric_yards = float(yards_value)
+        except (TypeError, ValueError):
+            raise EmpiricalResolverError(f"{yards_column} is not numeric") from None
+        if (
+            not np.isfinite(numeric_yards)
+            or numeric_yards < 0
+            or numeric_yards % 1 != 0
+        ):
+            raise EmpiricalResolverError(
+                f"{yards_column} must be a finite non-negative integer"
+            )
+        stats = self._stats[player_id]
+        if str(stats["team"]) != str(expected_return_team):
+            raise EmpiricalResolverError(
+                f"returner team mismatch: player={player_id!r}, "
+                f"player_team={stats['team']!r}, expected={expected_return_team!r}"
+            )
+        stats[f"{event_type}_returns"] += 1
+        stats[f"{event_type}_return_yards"] += int(numeric_yards)
+        return True
 
     def _apply_player_outcome(
         self, action: str, team_profiles: pd.DataFrame, primary: pd.Series,
@@ -231,6 +300,14 @@ class EmpiricalScrimmageResolver:
             resolution = self.special_transition_index.resolve(
                 state, special_row, action, elapsed
             )
+            if action == "punt":
+                receiving_team = (
+                    state.away_team if state.possession == state.home_team
+                    else state.home_team
+                )
+                self.record_special_teams_return(
+                    special_row, "punt", receiving_team
+                )
             self.special_audit.append(SpecialSampleAudit(
                 event_index=len(self.special_audit),
                 team=state.possession,
