@@ -314,7 +314,7 @@ def test_special_teams_return_statlines_require_explicit_player_and_yards():
         "punt", "AWAY",
     )
     assert resolver.record_special_teams_return(
-        {"kickoff_returner_player_id": "RET1", "kickoff_return_yards": 0},
+        {"kickoff_returner_player_id": "RET1", "return_yards": 0},
         "kickoff", "AWAY",
     )
     assert not resolver.record_special_teams_return({}, "punt", "AWAY")
@@ -333,7 +333,7 @@ def test_special_teams_return_statlines_require_explicit_player_and_yards():
         ({"punt_returner_player_id": "RET1"}, "punt", "AWAY", "return_yards is missing"),
         ({"punt_returner_player_id": "MISSING", "return_yards": 9}, "punt", "AWAY", "absent from the pregame"),
         ({"punt_returner_player_id": "RB1", "return_yards": 9}, "punt", "AWAY", "team mismatch"),
-        ({"kickoff_returner_player_id": "RET1", "kickoff_return_yards": -1}, "kickoff", "AWAY", "non-negative integer"),
+        ({"kickoff_returner_player_id": "RET1", "return_yards": -1}, "kickoff", "AWAY", "non-negative integer"),
     ],
 )
 def test_special_teams_return_statlines_reject_incomplete_or_contradictory_attribution(
@@ -478,3 +478,36 @@ def test_empirical_punt_path_credits_punter_and_returner():
     assert stat.loc["HOME_P", "punt_kick_distance"] == 46
     assert stat.loc["AWAY_RET", "punt_returns"] == 1
     assert stat.loc["AWAY_RET", "punt_return_yards"] == 18
+
+
+def test_kickoff_return_without_matchup_profile_is_not_credited_or_fatal():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET2", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+    assert not resolver.record_special_teams_return(
+        {"kickoff_returner_player_id": "HISTORICAL_RET", "return_yards": 31},
+        "kickoff", "AWAY",
+    )
+    assert resolver.return_attribution_audit == [{
+        "event_type": "kickoff", "player_id": "HISTORICAL_RET",
+        "reason": "returner_not_in_matchup_profiles", "yards": 31,
+    }]
+    assert resolver.statlines["kickoff_returns"].sum() == 0
+
+
+def test_kickoff_return_missing_player_id_does_not_block_game_state_attribution():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET2", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+    assert not resolver.record_special_teams_return(
+        {"return_yards": 18}, "kickoff", "AWAY",
+    )
+    assert resolver.return_attribution_audit[0]["reason"] == "missing_returner_player_id"
