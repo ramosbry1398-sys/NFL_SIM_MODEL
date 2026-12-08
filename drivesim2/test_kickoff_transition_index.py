@@ -148,3 +148,30 @@ def test_kickoff_index_excludes_target_week_and_postseason():
         pd.concat([raw, later], ignore_index=True), 2025, 2,
     )
     assert index.audit["kickoff_rows"] == 2
+
+
+def test_safety_restart_kickoff_is_separately_supported_and_resolves_as_free_kick():
+    raw = pd.DataFrame([
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G1",
+         "play_id": 5, "play_type": "no_play", "posteam": "AWAY", "defteam": "HOME",
+         "safety": 1, "return_touchdown": 0, "own_kickoff_recovery": 0,
+         "yardline_100": 98, "qtr": 1, "game_seconds_remaining": 790},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G1",
+         "play_id": 10, "play_type": "kickoff", "posteam": "HOME", "defteam": "AWAY",
+         "kickoff_attempt": 1, "safety": 0, "own_kickoff_recovery": 0,
+         "return_touchdown": 0, "yardline_100": 35, "qtr": 1,
+         "game_seconds_remaining": 780},
+        {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G1",
+         "play_id": 11, "play_type": "run", "posteam": "HOME", "rush_attempt": 1,
+         "return_touchdown": 0, "yardline_100": 75, "qtr": 1,
+         "game_seconds_remaining": 770},
+    ])
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    assert index.free_kick_pair_audit["safety_rows"] == 1
+    assert index.free_kick_pair_audit["paired"] == 1
+    kickoff = raw.iloc[1]
+    assert index.supports(kickoff)
+    assert index.supports_free_kick(kickoff)
+    result = index.resolve(_state(), kickoff, event_type="free_kick")
+    assert result.event_type == "free_kick"
+    assert result.next_possession == "HOME"
