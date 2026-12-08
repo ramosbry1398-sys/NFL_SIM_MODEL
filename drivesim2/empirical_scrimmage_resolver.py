@@ -142,7 +142,7 @@ class EmpiricalScrimmageResolver:
                 "special-teams return type must be kickoff or punt"
             )
         id_column = f"{event_type}_returner_player_id"
-        yards_column = f"{event_type}_return_yards"
+        yards_column = "kickoff_return_yards" if event_type == "kickoff" else "return_yards"
         player_value = row.get(id_column)
         yards_value = row.get(yards_column)
         has_player = player_value is not None and not pd.isna(player_value) and str(player_value).strip() != ""
