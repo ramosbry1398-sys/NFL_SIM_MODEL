@@ -121,3 +121,26 @@ def test_phase_resolver_fails_closed_for_empirical_safety_free_kick():
     ):
         resolver(_state(), "free_kick", np.random.default_rng(7), context)
 
+def test_phase_resolver_routes_kickoff_return_attribution_to_statline_recorder():
+    class RecordingScrimmage(_Scrimmage):
+        def __init__(self):
+            self.returns = []
+
+        def record_special_teams_return(self, row, event_type, expected_return_team):
+            self.returns.append((row, event_type, expected_return_team))
+
+    row = {
+        "game_id": "G1", "play_id": 10,
+        "kickoff_returner_player_id": "RET1",
+        "kickoff_return_yards": 23,
+    }
+    context = _Context()
+    scrimmage = RecordingScrimmage()
+    resolver = EmpiricalPhaseResolver(
+        context, scrimmage, _Events(row), kickoff_index=_KickoffIndex()
+    )
+    result = resolver(
+        _state(), "kickoff", np.random.default_rng(12), context
+    )
+    assert result.event_type == "kickoff"
+    assert scrimmage.returns == [(row, "kickoff", "AWAY")]
