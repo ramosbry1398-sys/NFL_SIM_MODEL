@@ -47,7 +47,7 @@ class EmpiricalKickoffTransitionIndex:
             raise KickoffTransitionError(
                 f"raw_pbp missing kickoff-transition columns: {sorted(missing)}"
             )
-        frame = _project_pbp(raw_pbp, required, {"kickoff_attempt"})
+        frame = _project_pbp(raw_pbp, required, {"kickoff_attempt", "safety", "defteam"})
         frame["_season"] = pd.to_numeric(frame["season"], errors="coerce")
         frame["_week"] = pd.to_numeric(frame["week"], errors="coerce")
         frame = frame.loc[
@@ -90,6 +90,43 @@ class EmpiricalKickoffTransitionIndex:
             game_id: group.reset_index(drop=True)
             for game_id, group in live.groupby("game_id", sort=False)
         }
+        # nflverse represents safety restarts as ordinary KICK_OFF rows.
+        # safety.defteam scored and receives; safety.posteam conceded and kicks.
+        self.free_kick_keys: set[tuple[str, str]] = set()
+        self.free_kick_pair_audit = {
+            "safety_rows": 0, "paired": 0, "team_mapping_mismatch": 0,
+            "missing_following_kickoff": 0,
+        }
+        if {"safety", "defteam"}.issubset(frame.columns):
+            ordered = frame.sort_values(["game_id", "_play_id_num"], kind="stable")
+            for game_id, game_rows in ordered.groupby("game_id", sort=False):
+                records = game_rows.to_dict("records")
+                kickoff_records = [
+                    r for r in records
+                    if str(r.get("_play_type", "")).lower() == "kickoff"
+                    or pd.to_numeric(pd.Series([r.get("kickoff_attempt")]), errors="coerce").fillna(0).eq(1).iloc[0]
+                ]
+                for safety_row in records:
+                    if pd.to_numeric(pd.Series([safety_row.get("safety")]), errors="coerce").fillna(0).iloc[0] != 1:
+                        continue
+                    self.free_kick_pair_audit["safety_rows"] += 1
+                    safety_play = float(safety_row["_play_id_num"])
+                    following = [r for r in kickoff_records if float(r["_play_id_num"]) > safety_play]
+                    if not following:
+                        self.free_kick_pair_audit["missing_following_kickoff"] += 1
+                        continue
+                    kick = following[0]
+                    if (
+                        pd.isna(safety_row.get("defteam")) or pd.isna(safety_row.get("posteam"))
+                        or pd.isna(kick.get("posteam")) or pd.isna(kick.get("defteam"))
+                        or str(safety_row.get("defteam")) != str(kick.get("posteam"))
+                        or str(safety_row.get("posteam")) != str(kick.get("defteam"))
+                    ):
+                        self.free_kick_pair_audit["team_mapping_mismatch"] += 1
+                        continue
+                    self.free_kick_keys.add((str(game_id), str(float(kick["_play_id_num"]))))
+                    self.free_kick_pair_audit["paired"] += 1
+
         self.transitions: dict[tuple[str, str], dict[str, Any]] = {}
         self.audit = {
             "pregame_rows": int(len(frame)),
@@ -204,7 +241,22 @@ class EmpiricalKickoffTransitionIndex:
         transition = self.transitions.get((str(game_id), str(float(play_id))))
         return bool(transition is not None and transition.get("status") == "paired")
 
-    def resolve(self, state: GameState, row: Any) -> EventResolution:
+    def supports_free_kick(self, row: Any) -> bool:
+        """Whether a kickoff is paired to a pregame safety restart."""
+        game_id = row.get("game_id")
+        play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
+        if pd.isna(game_id) or pd.isna(play_id):
+            return False
+        key = (str(game_id), str(float(play_id)))
+        return key in self.free_kick_keys and self.supports(row)
+
+    def resolve(
+        self, state: GameState, row: Any, event_type: str = "kickoff"
+    ) -> EventResolution:
+        if event_type not in {"kickoff", "free_kick"}:
+            raise KickoffTransitionError(f"unsupported kickoff event_type: {event_type!r}")
+        if event_type == "free_kick" and not self.supports_free_kick(row):
+            raise KickoffTransitionError("sampled kickoff is not a validated safety free-kick restart")
         game_id = row.get("game_id")
         play_id = pd.to_numeric(pd.Series([row.get("play_id")]), errors="coerce").iloc[0]
         if pd.isna(game_id) or pd.isna(play_id):
@@ -244,7 +296,7 @@ class EmpiricalKickoffTransitionIndex:
             elapsed = state.seconds_remaining
         next_phase = "scrimmage"
         return EventResolution(
-            event_type="kickoff",
+            event_type=event_type,
             event_team=state.possession,
             next_possession=expected_receiving_team,
             next_yardline_100=transition["next_yardline_100"],
