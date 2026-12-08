@@ -95,7 +95,7 @@ class EmpiricalGameBundle:
             turnover_index_audit=dict(self.turnover_index.audit),
             kickoff_index_audit={
                 **dict(self.kickoff_index.audit),
-                **{f"free_kick_{key}": value for key, value in self.kickoff_index.free_kick_pair_audit.items()},
+                **{f"free_kick_{key}": value for key, value in getattr(self.kickoff_index, "free_kick_pair_audit", {}).items()},
             },
             special_audit=_audit_frame(self.scrimmage_resolver.special_audit),
             special_index_audit=dict(self.special_index.audit),
