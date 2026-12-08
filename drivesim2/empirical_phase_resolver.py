@@ -76,7 +76,12 @@ class EmpiricalPhaseResolver:
     ) -> EventResolution:
         if phase == "scrimmage":
             return self.scrimmage_resolver(state, phase, rng, context)
-        if phase == "kickoff":
+        if phase in {"kickoff", "free_kick"}:
+            is_free_kick = phase == "free_kick"
+            if is_free_kick and not state.pending_free_kick:
+                raise EmpiricalPhaseResolverError("free_kick phase requires pending_free_kick=True")
+            if phase == "kickoff" and state.pending_free_kick:
+                raise EmpiricalPhaseResolverError("pending safety free kick must use the free_kick phase")
             if self.kickoff_index is None:
                 raise EmpiricalPhaseResolverError(
                     "kickoff phase requires an empirical kickoff transition index"
@@ -85,10 +90,15 @@ class EmpiricalPhaseResolver:
             # force league backoff, but filter to rows with a validated paired
             # continuation before drawing. This preserves the minimum support
             # threshold and avoids rejection sampling from unsupported events.
-            supports = getattr(self.kickoff_index, "supports", None)
+            supports = getattr(
+                self.kickoff_index,
+                "supports_free_kick" if is_free_kick else "supports",
+                None,
+            )
             if not callable(supports):
+                method = "supports_free_kick" if is_free_kick else "supports"
                 raise EmpiricalPhaseResolverError(
-                    "kickoff transition index must expose supports(row)"
+                    f"kickoff transition index must expose {method}(row)"
                 )
             try:
                 sampled = self.event_sampler.sample(
@@ -101,7 +111,9 @@ class EmpiricalPhaseResolver:
                 ) from exc
             rejected = 0
             row = sampled["row"]
-            resolution = self.kickoff_index.resolve(state, row)
+            resolution = self.kickoff_index.resolve(
+                state, row, event_type="free_kick" if is_free_kick else "kickoff"
+            )
             record_return = getattr(
                 self.scrimmage_resolver, "record_special_teams_return", None
             )
