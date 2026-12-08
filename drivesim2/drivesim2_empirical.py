@@ -61,6 +61,8 @@ _STAT_COLUMNS = (
     "receiving_tds", "fumbles_lost",
     "kickoff_returns", "kickoff_return_yards",
     "punt_returns", "punt_return_yards",
+    "field_goal_attempts", "field_goals_made", "field_goals_missed",
+    "field_goals_blocked", "field_goal_kick_yards", "punts", "punt_kick_distance",
 )
 _POS_ALIASES = {
     "QB": "QB", "RB": "RB", "HB": "RB", "FB": "RB",
