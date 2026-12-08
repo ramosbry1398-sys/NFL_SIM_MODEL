@@ -82,31 +82,24 @@ class EmpiricalPhaseResolver:
                     "kickoff phase requires an empirical kickoff transition index"
                 )
             # Kickoff source-team labels are ambiguous in the historical pool;
-            # force league backoff and use the paired next live play for possession.
-            # Draw from the original empirical distribution, rejecting only
-            # source rows whose paired continuation is explicitly unsupported.
-            # Rejected draws are removed from the event audit so it describes
-            # the actual event used by the simulator.
-            sampled = None
-            rejected = 0
-            for _ in range(100):
-                candidate = self.event_sampler.sample(
-                    "kickoff", "__DRIVESIM2_LEAGUE__", rng
-                )
-                row = candidate.get("row")
-                supports = getattr(self.kickoff_index, "supports", None)
-                if row is not None and (not callable(supports) or supports(row)):
-                    sampled = candidate
-                    break
-                if self.event_sampler.audit:
-                    self.event_sampler.audit.pop()
-                rejected += 1
-            self.kickoff_rejections += rejected
-            if sampled is None:
+            # force league backoff, but filter to rows with a validated paired
+            # continuation before drawing. This preserves the minimum support
+            # threshold and avoids rejection sampling from unsupported events.
+            supports = getattr(self.kickoff_index, "supports", None)
+            if not callable(supports):
                 raise EmpiricalPhaseResolverError(
-                    "could not draw a supported kickoff continuation after 100 "
-                    f"rejections; rejected_total={self.kickoff_rejections}"
+                    "kickoff transition index must expose supports(row)"
                 )
+            try:
+                sampled = self.event_sampler.sample(
+                    "kickoff", "__DRIVESIM2_LEAGUE__", rng,
+                    row_filter=supports,
+                )
+            except Exception as exc:
+                raise EmpiricalPhaseResolverError(
+                    f"no sufficiently supported validated kickoff pool: {exc}"
+                ) from exc
+            rejected = 0
             row = sampled["row"]
             resolution = self.kickoff_index.resolve(state, row)
             record_return = getattr(
