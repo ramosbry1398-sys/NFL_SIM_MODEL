@@ -299,3 +299,85 @@ def test_empirical_resolver_integrates_punt_decision_sampler_clock_and_transitio
     assert resolver.special_audit[0].outcome_source == "team_recent"
     assert resolver.special_audit[0].outcome_n == 31
     assert resolver.sampled_rows[0]["action"] == "punt"
+
+def test_special_teams_return_statlines_require_explicit_player_and_yards():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET1", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+
+    assert resolver.record_special_teams_return(
+        {"punt_returner_player_id": "RET1", "punt_return_yards": 14},
+        "punt", "AWAY",
+    )
+    assert resolver.record_special_teams_return(
+        {"kickoff_returner_player_id": "RET1", "kickoff_return_yards": 0},
+        "kickoff", "AWAY",
+    )
+    assert not resolver.record_special_teams_return({}, "punt", "AWAY")
+
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["RET1", "punt_returns"] == 1
+    assert stat.loc["RET1", "punt_return_yards"] == 14
+    assert stat.loc["RET1", "kickoff_returns"] == 1
+    assert stat.loc["RET1", "kickoff_return_yards"] == 0
+
+
+@pytest.mark.parametrize(
+    "row,event_type,team,error",
+    [
+        ({"punt_return_yards": 9}, "punt", "AWAY", "without punt_returner_player_id"),
+        ({"punt_returner_player_id": "RET1"}, "punt", "AWAY", "punt_return_yards is missing"),
+        ({"punt_returner_player_id": "MISSING", "punt_return_yards": 9}, "punt", "AWAY", "absent from the pregame"),
+        ({"punt_returner_player_id": "RB1", "punt_return_yards": 9}, "punt", "AWAY", "team mismatch"),
+        ({"kickoff_returner_player_id": "RET1", "kickoff_return_yards": -1}, "kickoff", "AWAY", "non-negative integer"),
+    ],
+)
+def test_special_teams_return_statlines_reject_incomplete_or_contradictory_attribution(
+    row, event_type, team, error
+):
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET1", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+    with pytest.raises(EmpiricalResolverError, match=error):
+        resolver.record_special_teams_return(row, event_type, team)
+
+
+def test_empirical_punt_path_credits_observed_returner_and_yards():
+    class PuntContext(_Context):
+        def choose_decision(self, state, rng):
+            return "punt", "team_situation_recent", 33
+
+    class PuntSampler(_SpecialSampler):
+        def sample(self, event, team, rng):
+            return {
+                "event": event, "team": team, "source": "team_recent", "n": 31,
+                "row": {
+                    "game_id": "P1", "play_id": 10,
+                    "punt_returner_player_id": "AWAY_RET",
+                    "punt_return_yards": 18,
+                },
+            }
+
+    context = PuntContext()
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "HOME_RB", "position": "RB"},
+        {"team": "AWAY", "player_id": "AWAY_RET", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        context, _OutcomeIndex(pd.Series()), profiles,
+        special_event_sampler=PuntSampler(),
+        special_transition_index=_SpecialIndex(),
+    )
+    result = resolver(_state(), "scrimmage", np.random.default_rng(25), context)
+    assert result.event_type == "punt"
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["AWAY_RET", "punt_returns"] == 1
+    assert stat.loc["AWAY_RET", "punt_return_yards"] == 18
