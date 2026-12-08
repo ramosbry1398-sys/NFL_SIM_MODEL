@@ -76,11 +76,11 @@ class _KickoffIndex:
     def supports(self, row):
         return True
 
-    def resolve(self, state, row):
+    def resolve(self, state, row, event_type="kickoff"):
         self.rows.append(row)
         from event_transitions import EventResolution
         return EventResolution(
-            event_type="kickoff", event_team=state.possession,
+            event_type=event_type, event_team=state.possession,
             next_possession="AWAY", next_yardline_100=75,
             elapsed_seconds=8, next_phase="scrimmage",
         )
