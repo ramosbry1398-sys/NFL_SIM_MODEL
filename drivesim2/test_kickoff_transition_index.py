@@ -10,7 +10,7 @@ from kickoff_transition_index import (
 def _raw():
     return pd.DataFrame([
         {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G1",
-         "play_id": 10, "play_type": "kickoff", "posteam": "AWAY",
+         "play_id": 10, "play_type": "kickoff", "posteam": "HOME", "defteam": "AWAY",
          "kickoff_attempt": 1, "own_kickoff_recovery": 0, "return_touchdown": 0,
          "yardline_100": 35, "qtr": 1, "game_seconds_remaining": 800},
         {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G1",
@@ -18,7 +18,7 @@ def _raw():
          "return_touchdown": 0, "yardline_100": 75, "qtr": 1,
          "game_seconds_remaining": 790},
         {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G2",
-         "play_id": 10, "play_type": "kickoff", "posteam": "AWAY",
+         "play_id": 10, "play_type": "kickoff", "posteam": "HOME", "defteam": "AWAY",
          "kickoff_attempt": 1, "own_kickoff_recovery": 0, "return_touchdown": 1,
          "yardline_100": 35, "qtr": 2, "game_seconds_remaining": 0},
         {"season": 2025, "season_type": "REG", "week": 1, "game_id": "G2",
@@ -26,7 +26,7 @@ def _raw():
          "return_touchdown": 0, "yardline_100": 75, "qtr": 2,
          "game_seconds_remaining": 900},
         {"season": 2025, "season_type": "POST", "week": 1, "game_id": "G3",
-         "play_id": 10, "play_type": "kickoff", "posteam": "AWAY",
+         "play_id": 10, "play_type": "kickoff", "posteam": "HOME", "defteam": "AWAY",
          "kickoff_attempt": 1, "return_touchdown": 0,
          "yardline_100": 35, "qtr": 1, "game_seconds_remaining": 800},
         {"season": 2025, "season_type": "POST", "week": 1, "game_id": "G3",
