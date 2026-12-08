@@ -462,3 +462,36 @@ def test_overtime_safety_on_second_initial_possession_ends_game():
     assert result.state.game_over
     assert result.state.home_score == 2
     assert result.state.pending_free_kick is False
+
+
+def test_safety_sets_pending_free_kick_and_free_kick_clears_it():
+    safety = apply_event_resolution(
+        _state(yardline_100=2, down=1, distance=2),
+        _resolution(
+            event_type="safety",
+            event_team="HOME",
+            next_possession="HOME",
+            next_yardline_100=2,
+            elapsed_seconds=4,
+            next_phase="free_kick",
+            points_awarded=2,
+            scoring_team="AWAY",
+        ),
+    )
+    assert safety.state.pending_free_kick is True
+    assert safety.state.away_score == 2
+
+    restart = apply_event_resolution(
+        safety.state,
+        _resolution(
+            event_type="free_kick",
+            event_team="HOME",
+            next_possession="AWAY",
+            next_yardline_100=75,
+            elapsed_seconds=6,
+            next_phase="scrimmage",
+        ),
+    )
+    assert restart.state.pending_free_kick is False
+    assert restart.state.possession == "AWAY"
+    assert restart.state.drive_id == safety.state.drive_id + 1
