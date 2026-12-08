@@ -90,7 +90,10 @@ The new research-only game-model components are:
   It accumulates QB/RB/receiver statlines and preserves the empirical source
   and support counts for every resolved scrimmage sample. It also routes punt
   and field-goal decisions through the special-event sampler and observed
-  next-live-play transition index.
+  next-live-play transition index. Explicit kicker, punter, kickoff-returner,
+  and punt-returner IDs and dedicated source yardage fields are credited to
+  matchup player statlines; incomplete or contradictory player attribution
+  fails closed. Return touchdowns and free-kick outcomes remain unsupported.
 - `empirical_phase_resolver.py` / `test_empirical_phase_resolver.py`:
   routes scrimmage, conversion, and ordinary kickoff phases through their
   empirical indexes and normalized adapters. Kickoff return touchdowns and
