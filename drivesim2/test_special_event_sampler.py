@@ -153,7 +153,7 @@ def test_penalty_sampler_conditions_on_penalized_team():
 def test_null_optional_return_fields_are_not_discarded():
     sampler = EmpiricalEventSampler(_raw_events(), 2025, 10, 2, min_sample=10)
     result = sampler.sample("kickoff", "GB", np.random.default_rng(5))
-    assert "kickoff_return_yards" in result["row"]
+    assert "return_yards" in result["row"]
     assert result["row"]["kickoff_touchback"] in {0, 1}
 
 
