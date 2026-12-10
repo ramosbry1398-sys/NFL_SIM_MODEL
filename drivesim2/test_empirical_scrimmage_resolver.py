@@ -511,3 +511,63 @@ def test_kickoff_return_missing_player_id_does_not_block_game_state_attribution(
         {"return_yards": 18}, "kickoff", "AWAY",
     )
     assert resolver.return_attribution_audit[0]["reason"] == "missing_returner_player_id"
+
+@pytest.mark.parametrize(
+    "flag,reason,yards",
+    [
+        ("kickoff_fair_catch", "fair_catch", 0),
+        ("kickoff_fair_catch", "fair_catch", 7),
+        ("kickoff_out_of_bounds", "out_of_bounds", 0),
+        ("kickoff_out_of_bounds", "out_of_bounds", 12),
+        ("kickoff_touchback", "touchback", 0),
+        ("kickoff_downed", "downed", 0),
+    ],
+)
+def test_kickoff_dead_ball_outcomes_are_not_credited_as_returns(
+    flag, reason, yards
+):
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET1", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+
+    row = {
+        "kickoff_returner_player_id": "RET1",
+        "return_yards": yards,
+        flag: 1,
+    }
+    assert not resolver.record_special_teams_return(row, "kickoff", "AWAY")
+
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["RET1", "kickoff_returns"] == 0
+    assert stat.loc["RET1", "kickoff_return_yards"] == 0
+    assert resolver.return_attribution_audit[-1]["reason"] == reason
+    assert resolver.return_attribution_audit[-1]["player_id"] == "RET1"
+
+
+def test_kickoff_dead_ball_flags_do_not_change_punt_return_attribution():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET1", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+
+    assert resolver.record_special_teams_return(
+        {
+            "punt_returner_player_id": "RET1",
+            "return_yards": 14,
+            "kickoff_fair_catch": 1,
+            "kickoff_out_of_bounds": 1,
+        },
+        "punt",
+        "AWAY",
+    )
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["RET1", "punt_returns"] == 1
+    assert stat.loc["RET1", "punt_return_yards"] == 14
+
