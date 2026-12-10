@@ -143,6 +143,42 @@ class EmpiricalScrimmageResolver:
             raise EmpiricalResolverError(
                 "special-teams return type must be kickoff or punt"
             )
+        # Kickoff flags describe dead-ball outcomes, not player returns. Keep
+        # these rows eligible for the transition index (which supplies the
+        # observed next scrimmage spot), but never attribute return volume.
+        if event_type == "kickoff":
+            non_return_flags = (
+                ("kickoff_fair_catch", "fair_catch"),
+                ("kickoff_out_of_bounds", "out_of_bounds"),
+                ("kickoff_touchback", "touchback"),
+                ("kickoff_downed", "downed"),
+            )
+            flagged = [
+                reason for column, reason in non_return_flags
+                if _flag(row, column)
+            ]
+            if flagged:
+                self.return_attribution_audit.append({
+                    "event_type": event_type,
+                    "player_id": (
+                        str(row.get("kickoff_returner_player_id")).strip()
+                        if row.get("kickoff_returner_player_id") is not None
+                        and not pd.isna(row.get("kickoff_returner_player_id"))
+                        and str(row.get("kickoff_returner_player_id")).strip()
+                        else None
+                    ),
+                    "reason": "+".join(flagged),
+                    "yards": (
+                        int(float(row.get("return_yards")))
+                        if row.get("return_yards") is not None
+                        and not pd.isna(row.get("return_yards"))
+                        and np.isfinite(float(row.get("return_yards")))
+                        and float(row.get("return_yards")) % 1 == 0
+                        else None
+                    ),
+                })
+                return False
+
         id_column = f"{event_type}_returner_player_id"
         yards_column = "return_yards"
         player_value = row.get(id_column)
