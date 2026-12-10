@@ -26,7 +26,8 @@ class EmpiricalKickoffTransitionIndex:
     The paired historical rows validate the receiver role and field position.
     The historical team abbreviation is never copied into the simulated game;
     the receiver role maps to the simulated opponent. Same-team recoveries and
-    return touchdowns remain blocked until their rules are explicitly modeled.
+    return touchdowns are supported only when the kickoff row has a valid
+    receiving-team role and an explicit non-own-recovery classification.
     """
 
     def __init__(
@@ -142,6 +143,7 @@ class EmpiricalKickoffTransitionIndex:
             "kickoff_rows": int(len(kickoffs)),
             "paired": 0,
             "return_touchdowns_blocked": 0,
+            "return_touchdowns_supported": 0,
             "missing_next_live_play": 0,
             "invalid_next_spot": 0,
             "unexpected_next_possession": 0,
@@ -154,8 +156,26 @@ class EmpiricalKickoffTransitionIndex:
             if pd.to_numeric(
                 pd.Series([event["return_touchdown"]]), errors="coerce"
             ).fillna(0).eq(1).iloc[0]:
-                self.transitions[key] = {"status": "return_touchdown"}
-                self.audit["return_touchdowns_blocked"] += 1
+                own_recovery = pd.to_numeric(
+                    pd.Series([event.get("own_kickoff_recovery")]),
+                    errors="coerce",
+                ).iloc[0]
+                receiving_team = event.get("posteam")
+                kicking_team = event.get("defteam")
+                if (
+                    own_recovery == 0
+                    and pd.notna(receiving_team)
+                    and pd.notna(kicking_team)
+                    and str(receiving_team) != str(kicking_team)
+                ):
+                    self.transitions[key] = {
+                        "status": "kickoff_return_touchdown",
+                        "receiving_team": str(receiving_team),
+                    }
+                    self.audit["return_touchdowns_supported"] += 1
+                else:
+                    self.transitions[key] = {"status": "unsupported_return_touchdown_roles"}
+                    self.audit["return_touchdowns_blocked"] += 1
                 continue
             group = self.live_by_game.get(event["game_id"])
             if group is None:
@@ -265,7 +285,7 @@ class EmpiricalKickoffTransitionIndex:
         if pd.isna(game_id) or pd.isna(play_id):
             return False
         transition = self.transitions.get((str(game_id), str(float(play_id))))
-        return bool(transition is not None and transition.get("status") == "paired")
+        return bool(transition is not None and transition.get("status") in {"paired", "kickoff_return_touchdown"})
 
     def supports_free_kick(self, row: Any) -> bool:
         """Whether a kickoff is paired to a pregame safety restart."""
@@ -292,6 +312,29 @@ class EmpiricalKickoffTransitionIndex:
         if transition is None:
             raise KickoffTransitionError("no pregame paired continuation for sampled kickoff")
         status = transition["status"]
+        expected_receiving_team = (
+            state.away_team if state.possession == state.home_team else state.home_team
+        )
+        if status == "kickoff_return_touchdown":
+            return EventResolution(
+                event_type=event_type,
+                event_team=state.possession,
+                next_possession=expected_receiving_team,
+                next_yardline_100=85,
+                elapsed_seconds=min(
+                    int(round(max(0, float(transition.get("kickoff_clock", 0))
+                                - float(transition.get("next_clock", 0))))),
+                    state.seconds_remaining,
+                ),
+                next_phase="try",
+                points_awarded=6,
+                scoring_team=expected_receiving_team,
+                overtime_possession_completed_by=(
+                    state.possession
+                    if state.period == 5 and not state.overtime_second_possession_complete
+                    else None
+                ),
+            )
         if status != "paired":
             raise KickoffTransitionError(
                 f"sampled kickoff continuation is unsupported: {status}; "
@@ -301,9 +344,6 @@ class EmpiricalKickoffTransitionIndex:
                 f"kickoff_posteam={transition.get('kickoff_posteam')!r}, "
                 f"observed_next_possession={transition.get('next_possession')!r}"
             )
-        expected_receiving_team = (
-            state.away_team if state.possession == state.home_team else state.home_team
-        )
         # The historical continuation was validated against its own kickoff
         # team during index construction. Map the receiver ROLE to this game's
         # opponent; historical NFL team abbreviations must never enter GameState.
