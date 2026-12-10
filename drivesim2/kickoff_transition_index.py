@@ -325,11 +325,6 @@ class EmpiricalKickoffTransitionIndex:
                 next_phase="try",
                 points_awarded=6,
                 scoring_team=expected_receiving_team,
-                overtime_possession_completed_by=(
-                    state.possession
-                    if state.period == 5 and not state.overtime_second_possession_complete
-                    else None
-                ),
             )
         if status != "paired":
             raise KickoffTransitionError(
