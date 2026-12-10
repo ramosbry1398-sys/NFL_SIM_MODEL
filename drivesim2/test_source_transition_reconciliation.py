@@ -69,3 +69,23 @@ def test_audit_does_not_pair_return_touchdown_across_try_and_kickoff():
 def test_audit_requires_stable_game_play_identity():
     with pytest.raises(ValueError, match="identity columns"):
         audit_special_transition_rows(pd.DataFrame({"game_id": ["G1"]}))
+
+
+
+def test_penalty_audit_exports_structured_rows_without_guessing_enforcement():
+    from source_transition_reconciliation import audit_penalty_transition_rows
+
+    raw = _raw()
+    raw.loc[0, "penalty"] = 1
+    raw.loc[0, "penalty_team"] = "AWAY"
+    raw.loc[0, "penalty_type"] = "False Start"
+    raw.loc[0, "penalty_yards"] = 5
+    raw.loc[0, "no_play"] = 1
+    summary, detail = audit_penalty_transition_rows(raw)
+
+    assert summary["structured_penalty_rows"] == 1
+    assert summary["penalty_field_report"]["penalty_type"]["value_counts"] == {
+        "False Start": 1
+    }
+    assert detail.iloc[0]["play_id"] == 10
+    assert summary["classification_policy"].startswith("No accepted/declined")
