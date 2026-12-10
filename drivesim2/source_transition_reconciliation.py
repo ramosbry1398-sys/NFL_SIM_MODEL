@@ -163,3 +163,58 @@ def audit_special_transition_rows(raw_pbp: pd.DataFrame) -> tuple[dict[str, Any]
         if not detail.empty else 0
     )
     return summary, detail
+
+
+
+def audit_penalty_transition_rows(raw_pbp: pd.DataFrame) -> tuple[dict[str, Any], pd.DataFrame]:
+    """Return structured penalty inventory and row-level pre/post-play context.
+
+    This is an evidence report only. It deliberately does not label penalties
+    accepted, declined, offsetting, live-ball, or dead-ball: those decisions
+    require validated source semantics beyond the presence of penalty flags.
+    """
+    summary, detail = audit_special_transition_rows(raw_pbp)
+    if "structured_penalty" not in detail:
+        raise ValueError("penalty audit could not construct structured penalty flags")
+    penalties = detail.loc[detail["structured_penalty"].fillna(False)].copy()
+
+    source = raw_pbp.copy()
+    source["_play_id_num"] = pd.to_numeric(source["play_id"], errors="coerce")
+    source = source.loc[source["_play_id_num"].notna()].copy()
+    penalty_source = source.loc[
+        _flag(source["penalty"])
+        if "penalty" in source
+        else pd.Series(False, index=source.index)
+    ].copy()
+
+    fields = (
+        "penalty_team", "penalty_type", "penalty_yards", "no_play",
+        "posteam", "defteam", "play_type", "down", "ydstogo",
+        "yardline_100", "yards_gained", "first_down_penalty",
+        "game_seconds_remaining", "qtr",
+    )
+    field_report: dict[str, Any] = {}
+    for name in fields:
+        if name not in penalty_source:
+            field_report[name] = {"present": False, "non_null": 0, "value_counts": {}}
+            continue
+        values = penalty_source[name]
+        counts = values.astype("string").fillna("<NULL>").value_counts().head(30)
+        field_report[name] = {
+            "present": True,
+            "non_null": int(values.notna().sum()),
+            "value_counts": {str(k): int(v) for k, v in counts.items()},
+        }
+
+    result = {
+        "structured_penalty_rows": int(len(penalty_source)),
+        "penalty_field_report": field_report,
+        "next_live_status_counts": (
+            {str(k): int(v) for k, v in penalties["next_live_status"].value_counts().items()}
+            if not penalties.empty else {}
+        ),
+        "classification_policy": (
+            "No accepted/declined/offsetting/enforcement classification is inferred."
+        ),
+    }
+    return result, penalties
