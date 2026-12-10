@@ -168,14 +168,6 @@ class EmpiricalScrimmageResolver:
                         else None
                     ),
                     "reason": "+".join(flagged),
-                    "yards": (
-                        int(float(row.get("return_yards")))
-                        if row.get("return_yards") is not None
-                        and not pd.isna(row.get("return_yards"))
-                        and np.isfinite(float(row.get("return_yards")))
-                        and float(row.get("return_yards")) % 1 == 0
-                        else None
-                    ),
                 })
                 return False
 
