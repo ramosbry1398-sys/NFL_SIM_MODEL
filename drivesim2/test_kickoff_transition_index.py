@@ -209,11 +209,18 @@ def test_kickoff_return_touchdown_requires_explicit_receiving_and_kicking_roles(
 
 def test_kickoff_return_touchdown_maps_safety_free_kick_scoring_role():
     raw = _raw()
+    safety = {
+        "season": 2025, "season_type": "REG", "week": 1, "game_id": "G2",
+        "play_id": 9, "play_type": "no_play", "posteam": "AWAY", "defteam": "HOME",
+        "safety": 1, "return_touchdown": 0, "own_kickoff_recovery": 0,
+        "yardline_100": 98, "qtr": 2, "game_seconds_remaining": 5,
+    }
+    raw = pd.concat([raw, pd.DataFrame([safety])], ignore_index=True)
     raw.loc[raw["game_id"].eq("G2"), "return_touchdown"] = 1
     index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
-    row = raw.loc[raw["game_id"].eq("G2")].iloc[0]
-    # The same validated receiving-team role is used for a safety free kick.
-    result = index.resolve(_state(), row, event_type="free_kick")
+    row = raw.loc[raw["game_id"].eq("G2") & raw["play_type"].eq("kickoff")].iloc[0]
+    assert index.supports_free_kick(row)
+    result = index.resolve(_state(possession="AWAY"), row, event_type="free_kick")
     assert result.event_type == "free_kick"
     assert result.scoring_team == "HOME"
     assert result.points_awarded == 6
