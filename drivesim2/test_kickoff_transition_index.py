@@ -60,13 +60,19 @@ def test_kickoff_pairs_to_next_live_scrimmage_without_using_kickoff_team_labels(
     assert result.next_phase == "scrimmage"
 
 
-def test_kickoff_return_touchdown_and_wrong_next_team_fail_closed():
-    index = EmpiricalKickoffTransitionIndex(_raw(), 2025, 2)
-    with pytest.raises(KickoffTransitionError, match="return_touchdown"):
-        index.resolve(_state(), _raw().iloc[2])
-    # The source-game labels are not required to match the simulated teams;
-    # the receiver role is mapped to the current game's opponent.
-    mapped = index.resolve(_state(possession="HOME"), _raw().iloc[0])
+def test_kickoff_return_touchdown_is_resolved_and_receiver_role_is_mapped():
+    raw = _raw()
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    touchdown = index.resolve(
+        _state(home_team="PHI", away_team="DET", possession="PHI"),
+        raw.iloc[2],
+    )
+    assert touchdown.scoring_team == "DET"
+    assert touchdown.next_possession == "DET"
+    assert touchdown.points_awarded == 6
+    assert touchdown.next_phase == "try"
+    # The source-game labels are not copied into the simulated game.
+    mapped = index.resolve(_state(possession="HOME"), raw.iloc[0])
     assert mapped.next_possession == "AWAY"
 
 
