@@ -189,7 +189,7 @@ def audit_penalty_transition_rows(raw_pbp: pd.DataFrame) -> tuple[dict[str, Any]
 
     fields = (
         "penalty_team", "penalty_type", "penalty_yards", "no_play",
-        "posteam", "defteam", "play_type", "down", "ydstogo",
+        "posteam", "defteam", "play_type", "desc", "down", "ydstogo",
         "yardline_100", "yards_gained", "first_down_penalty",
         "game_seconds_remaining", "qtr",
     )
@@ -217,4 +217,67 @@ def audit_penalty_transition_rows(raw_pbp: pd.DataFrame) -> tuple[dict[str, Any]
             "No accepted/declined/offsetting/enforcement classification is inferred."
         ),
     }
+    # Preserve literal source-row adjacency. The older next_live_* fields above
+    # intentionally skip dead-ball/no-play/special-team rows; they are useful
+    # context but are not penalty-enforcement pairings. These source_next_* fields
+    # expose the immediate subsequent rows without skipping any intervening event.
+    source_order = source.sort_values(
+        ["game_id", "_play_id_num"], kind="stable"
+    ).reset_index(drop=True)
+    source_order["_source_sequence_position"] = range(len(source_order))
+    source_fields = (
+        "play_id", "posteam", "defteam", "play_type", "desc",
+        "penalty", "penalty_team", "penalty_type", "penalty_yards",
+        "no_play", "down", "ydstogo", "yardline_100", "yards_gained",
+        "first_down_penalty", "qtr", "game_seconds_remaining",
+        "pass_attempt", "rush_attempt", "sack", "qb_scramble",
+        "interception", "fumble_lost", "touchdown", "safety",
+        "return_yards", "punt_attempt", "kickoff_attempt",
+        "field_goal_attempt", "extra_point_attempt",
+    )
+    available_source_fields = [
+        name for name in source_fields if name in source_order.columns
+    ]
+    position_by_identity: dict[tuple[Any, float], int] = {}
+    for position, row in source_order[["game_id", "_play_id_num"]].iterrows():
+        key = (row["game_id"], float(row["_play_id_num"]))
+        if key in position_by_identity:
+            raise ValueError(
+                "raw_pbp contains duplicate game_id/play_id identities; "
+                "cannot construct unambiguous penalty source-row sequence"
+            )
+        position_by_identity[key] = int(position)
+
+    for offset in range(1, 5):
+        penalties[f"source_next_{offset}_position"] = pd.NA
+        for field in available_source_fields:
+            penalties[f"source_next_{offset}_{field}"] = pd.NA
+
+    penalties["source_sequence_position"] = pd.NA
+    for idx, penalty in penalties.iterrows():
+        key = (penalty.get("game_id"), float(penalty.get("play_id")))
+        position = position_by_identity.get(key)
+        if position is None:
+            raise ValueError(
+                f"penalty row {key!r} is missing from ordered raw_pbp source"
+            )
+        penalties.at[idx, "source_sequence_position"] = position
+        for offset in range(1, 5):
+            next_position = position + offset
+            if next_position >= len(source_order):
+                continue
+            next_row = source_order.iloc[next_position]
+            if next_row["game_id"] != penalty.get("game_id"):
+                continue
+            penalties.at[idx, f"source_next_{offset}_position"] = next_position
+            for field in available_source_fields:
+                penalties.at[idx, f"source_next_{offset}_{field}"] = next_row.get(field)
+
+    result["source_sequence_policy"] = (
+        "source_next_1..4 are immediate subsequent rows in stable game_id/play_id "
+        "order; no intervening rows are skipped and no enforcement ruling is inferred."
+    )
+    result["duplicate_game_play_identity_count"] = int(
+        source_order.duplicated(["game_id", "_play_id_num"], keep=False).sum()
+    )
     return result, penalties
