@@ -231,3 +231,16 @@ def test_kickoff_return_touchdown_maps_safety_free_kick_scoring_role():
     assert result.scoring_team == "HOME"
     assert result.points_awarded == 6
     assert result.next_phase == "try"
+
+
+def test_overtime_kickoff_return_touchdown_leaves_opportunity_completion_to_game_loop():
+    raw = _raw()
+    row = raw.loc[raw["game_id"].eq("G2")].iloc[0]
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    result = index.resolve(
+        _state(period=5, overtime_first_possession="HOME", possession="AWAY"),
+        row,
+    )
+    assert result.scoring_team == "HOME"
+    assert result.next_possession == "HOME"
+    assert result.overtime_possession_completed_by is None
