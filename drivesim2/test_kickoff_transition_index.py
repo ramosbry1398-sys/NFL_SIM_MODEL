@@ -175,3 +175,46 @@ def test_safety_restart_kickoff_is_separately_supported_and_resolves_as_free_kic
     result = index.resolve(_state(), kickoff, event_type="free_kick")
     assert result.event_type == "free_kick"
     assert result.next_possession == "HOME"
+
+
+def test_kickoff_return_touchdown_scores_for_receiving_team_and_enters_try_phase():
+    raw = _raw()
+    row = raw.loc[raw["game_id"].eq("G2")].iloc[0]
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    assert index.audit["return_touchdowns_supported"] == 1
+    assert index.supports(row)
+    result = index.resolve(
+        _state(home_team="PHI", away_team="DET", possession="PHI"),
+        row,
+    )
+    assert result.event_type == "kickoff"
+    assert result.event_team == "PHI"
+    assert result.next_possession == "DET"
+    assert result.scoring_team == "DET"
+    assert result.points_awarded == 6
+    assert result.next_phase == "try"
+    assert result.next_yardline_100 == 85
+
+
+def test_kickoff_return_touchdown_requires_explicit_receiving_and_kicking_roles():
+    raw = _raw()
+    raw.loc[raw["game_id"].eq("G2"), "posteam"] = None
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    row = raw.loc[raw["game_id"].eq("G2")].iloc[0]
+    assert index.audit["return_touchdowns_blocked"] == 1
+    assert not index.supports(row)
+    with pytest.raises(KickoffTransitionError, match="unsupported_return_touchdown_roles"):
+        index.resolve(_state(), row)
+
+
+def test_kickoff_return_touchdown_maps_safety_free_kick_scoring_role():
+    raw = _raw()
+    raw.loc[raw["game_id"].eq("G2"), "return_touchdown"] = 1
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    row = raw.loc[raw["game_id"].eq("G2")].iloc[0]
+    # The same validated receiving-team role is used for a safety free kick.
+    result = index.resolve(_state(), row, event_type="free_kick")
+    assert result.event_type == "free_kick"
+    assert result.scoring_team == "HOME"
+    assert result.points_awarded == 6
+    assert result.next_phase == "try"
