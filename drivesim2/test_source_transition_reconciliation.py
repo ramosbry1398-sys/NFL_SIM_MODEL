@@ -89,3 +89,42 @@ def test_penalty_audit_exports_structured_rows_without_guessing_enforcement():
     }
     assert detail.iloc[0]["play_id"] == 10
     assert summary["classification_policy"].startswith("No accepted/declined")
+
+def test_penalty_audit_preserves_immediate_source_rows_without_skipping_no_play():
+    from source_transition_reconciliation import audit_penalty_transition_rows
+
+    raw = pd.DataFrame([
+        {
+            "season": 2025, "week": 1, "game_id": "P1", "play_id": 10,
+            "season_type": "REG", "play_type": "no_play", "penalty": 1,
+            "penalty_team": "OFF", "penalty_type": "False Start",
+            "penalty_yards": 5, "posteam": "OFF", "defteam": "DEF",
+            "qtr": 1, "game_seconds_remaining": 800,
+        },
+        {
+            "season": 2025, "week": 1, "game_id": "P1", "play_id": 20,
+            "season_type": "REG", "play_type": "no_play", "penalty": 0,
+            "posteam": "OFF", "defteam": "DEF",
+            "qtr": 1, "game_seconds_remaining": 795,
+        },
+        {
+            "season": 2025, "week": 1, "game_id": "P1", "play_id": 30,
+            "season_type": "REG", "play_type": "pass", "pass_attempt": 1,
+            "penalty": 0, "posteam": "OFF", "defteam": "DEF",
+            "down": 1, "ydstogo": 10, "yardline_100": 75,
+            "qtr": 1, "game_seconds_remaining": 790,
+        },
+    ])
+
+    summary, detail = audit_penalty_transition_rows(raw)
+    row = detail.iloc[0]
+
+    assert summary["structured_penalty_rows"] == 1
+    assert row["next_live_play_id"] == 30
+    assert row["source_next_1_play_id"] == 20
+    assert row["source_next_1_play_type"] == "no_play"
+    assert row["source_next_2_play_id"] == 30
+    assert row["source_next_2_play_type"] == "pass"
+    assert "no intervening rows are skipped" in summary["source_sequence_policy"]
+    assert "accepted/declined/offsetting" in summary["classification_policy"]
+
