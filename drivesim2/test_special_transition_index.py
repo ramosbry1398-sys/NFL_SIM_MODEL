@@ -319,3 +319,35 @@ def test_same_team_punt_recovery_is_blocked_in_overtime_until_opportunity_tracki
             "punt",
             5,
         )
+
+
+
+def test_punt_return_touchdown_scores_for_receiving_team_and_enters_try_phase():
+    raw = _raw()
+    raw.loc[raw["game_id"].eq("PUNT"), "return_touchdown"] = 1
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    sampled = raw.loc[raw["game_id"].eq("PUNT")].iloc[0]
+    assert index.supports(sampled, "punt")
+    result = index.resolve(
+        _state(home_team="PHI", away_team="DET", possession="PHI"),
+        sampled,
+        "punt",
+        7,
+    )
+    assert result.event_type == "punt"
+    assert result.event_team == "PHI"
+    assert result.next_possession == "DET"
+    assert result.scoring_team == "DET"
+    assert result.points_awarded == 6
+    assert result.next_phase == "try"
+    assert result.next_yardline_100 == 85
+
+
+def test_field_goal_return_touchdown_remains_fail_closed():
+    raw = _raw()
+    raw.loc[raw["game_id"].eq("FG_BLOCK"), "return_touchdown"] = 1
+    index = EmpiricalSpecialTransitionIndex(raw, 2025, 2)
+    sampled = raw.loc[raw["game_id"].eq("FG_BLOCK")].iloc[0]
+    assert not index.supports(sampled, "field_goal")
+    with pytest.raises(SpecialTransitionError, match="return_touchdown"):
+        index.resolve(_state(), sampled, "field_goal", 5)
