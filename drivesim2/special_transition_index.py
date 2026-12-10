@@ -127,8 +127,11 @@ class EmpiricalSpecialTransitionIndex:
                 if pd.to_numeric(
                     pd.Series([event["return_touchdown"]]), errors="coerce"
                 ).fillna(0).eq(1).iloc[0]:
-                    self.transitions[key] = {"status": "return_touchdown"}
-                    self.audit["return_touchdowns_blocked"] += 1
+                    if event_type == "punt":
+                        self.transitions[key] = {"status": "punt_return_touchdown"}
+                    else:
+                        self.transitions[key] = {"status": "return_touchdown"}
+                        self.audit["return_touchdowns_blocked"] += 1
                     continue
                 if event_type == "field_goal":
                     try:
@@ -223,7 +226,7 @@ class EmpiricalSpecialTransitionIndex:
         if pd.isna(game_id) or pd.isna(play_id) or event_type not in {"punt", "field_goal"}:
             return False
         transition = self.transitions.get((str(game_id), str(float(play_id)), event_type))
-        if transition is None or transition.get("status") not in {"made_field_goal", "paired"}:
+        if transition is None or transition.get("status") not in {"made_field_goal", "paired", "punt_return_touchdown"}:
             return False
         offense = row.get("posteam")
         defense = row.get("defteam")
@@ -265,6 +268,22 @@ class EmpiricalSpecialTransitionIndex:
             state.away_team if state.possession == state.home_team else state.home_team
         )
         status = transition["status"]
+        if status == "punt_return_touchdown":
+            return EventResolution(
+                event_type="punt",
+                event_team=state.possession,
+                next_possession=expected_opponent,
+                next_yardline_100=85,
+                elapsed_seconds=min(elapsed_seconds, state.seconds_remaining),
+                next_phase="try",
+                points_awarded=6,
+                scoring_team=expected_opponent,
+                overtime_possession_completed_by=(
+                    state.possession
+                    if state.period == 5 and not state.overtime_second_possession_complete
+                    else None
+                ),
+            )
         if status == "made_field_goal":
             return EventResolution(
                 event_type="field_goal",
@@ -281,6 +300,8 @@ class EmpiricalSpecialTransitionIndex:
                     else None
                 ),
             )
+        if status == "return_touchdown":
+            raise SpecialTransitionError("return_touchdown is unsupported for this special-event type")
         if status != "paired":
             raise SpecialTransitionError(
                 f"sampled {event_type} continuation is unsupported: {status}"
