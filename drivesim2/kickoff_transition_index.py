@@ -321,11 +321,7 @@ class EmpiricalKickoffTransitionIndex:
                 event_team=state.possession,
                 next_possession=expected_receiving_team,
                 next_yardline_100=85,
-                elapsed_seconds=min(
-                    int(round(max(0, float(transition.get("kickoff_clock", 0))
-                                - float(transition.get("next_clock", 0))))),
-                    state.seconds_remaining,
-                ),
+                elapsed_seconds=0,
                 next_phase="try",
                 points_awarded=6,
                 scoring_team=expected_receiving_team,
