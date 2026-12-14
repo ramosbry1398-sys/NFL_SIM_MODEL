@@ -68,7 +68,7 @@ def test_fourth_and_long_punts_and_changes_possession():
     assert result.final_state.seconds_remaining == 894
 
 
-def test_drive_stops_when_clock_expires():
+def test_punt_consumes_remaining_clock_without_going_negative():
     state = make_state(seconds_remaining=1)
     result = DriveSimulator(
         caller=FixedCaller("punt"),
