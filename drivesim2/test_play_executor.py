@@ -40,7 +40,7 @@ def test_invalid_action_is_rejected():
         PlayExecutor().resolve(make_state(), "punt")
 
 
-def test_elapsed_time_cannot_cross_period_boundary():
+def test_play_clock_stops_at_period_expiry():
     state = make_state(seconds_remaining=2)
-    with pytest.raises(ValueError, match="period boundary"):
-        PlayExecutor().resolve(state, "run", elapsed_seconds=3)
+    result = PlayExecutor().resolve(state, "run", elapsed_seconds=3)
+    assert result.state.seconds_remaining == 0
