@@ -35,6 +35,15 @@ def test_fourth_down_failure_changes_possession():
         assert result.state.possession == "AWAY"
 
 
+def test_positive_gain_near_goal_line_keeps_intermediate_state_valid():
+    state = make_state(yardline_100=5, distance=5)
+    result = PlayExecutor(seed=0).resolve(state, "run", elapsed_seconds=4)
+
+    assert result.yards_gained == 4
+    assert result.state.yardline_100 == 1
+    assert result.state.distance == 1
+
+
 def test_invalid_action_is_rejected():
     with pytest.raises(ValueError, match="run.*pass"):
         PlayExecutor().resolve(make_state(), "punt")
