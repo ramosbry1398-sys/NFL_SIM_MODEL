@@ -58,9 +58,7 @@ def test_drive_stops_after_possession_changes():
 
 def test_fourth_and_long_punts_and_changes_possession():
     state = make_state(down=4, distance=8, yardline_100=50)
-    result = DriveSimulator(seed=2).run(
-        state
-    ) if False else DriveSimulator(
+    result = DriveSimulator(
         caller=PlayCaller(seed=2),
     ).run(state)
 
