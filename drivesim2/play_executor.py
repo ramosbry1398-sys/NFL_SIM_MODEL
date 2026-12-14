@@ -82,6 +82,7 @@ class PlayExecutor:
         moved = replace(
             clocked,
             yardline_100=new_spot,
+            distance=max(1, min(state.distance, new_spot)),
             plays_in_drive=state.plays_in_drive + 1,
         )
 
