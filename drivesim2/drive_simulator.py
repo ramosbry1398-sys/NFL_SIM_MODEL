@@ -80,6 +80,16 @@ class DriveSimulator:
             plays.append(result)
             state = result.state
 
+            # The first executor keeps the ball in bounds. Reaching the one-yard
+            # line from inside the field is treated as this layer's simple TD.
+            if result.yards_gained > 0 and result.state.yardline_100 == 1:
+                from dataclasses import replace
+                if initial.possession == state.home_team:
+                    state = replace(state, home_score=state.home_score + 6)
+                else:
+                    state = replace(state, away_score=state.away_score + 6)
+                return DriveResult(initial, state, tuple(plays), "touchdown")
+
             if state.possession != initial.possession:
                 return DriveResult(initial, state, tuple(plays), "turnover")
             if state.seconds_remaining == 0:
