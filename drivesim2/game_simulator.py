@@ -12,7 +12,7 @@ try:
     from drive_simulator import DriveSimulator
 except ImportError:
     from .game_state import (
-        GameState, advance_period, complete_overtime_possession, finish_game,
+        GameState, advance_period, award_points, complete_overtime_possession, finish_game,
         opponent_of, start_new_drive,
     )
     from .drive_simulator import DriveSimulator
