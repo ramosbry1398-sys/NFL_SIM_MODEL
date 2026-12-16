@@ -1,14 +1,18 @@
-"""Small run/pass drive loop for the first runnable DriveSim 2 game layer."""
+"""Small run/pass/field-goal drive loop for the first runnable simulator layer."""
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 try:
-    from game_state import GameState, opponent_of, start_new_drive
+    from game_state import (
+        GameState, award_points, opponent_of, start_new_drive,
+    )
     from play_executor import PlayExecutor, PlayResult
 except ImportError:
-    from .game_state import GameState, opponent_of, start_new_drive
+    from .game_state import (
+        GameState, award_points, opponent_of, start_new_drive,
+    )
     from .play_executor import PlayExecutor, PlayResult
 
 
@@ -21,12 +25,14 @@ class DriveResult:
 
 
 class PlayCaller:
-    """Choose a basic run/pass call, punting on fourth-and-long."""
+    """Choose run/pass, punt on fourth-and-long, or attempt a kick in range."""
 
     def __init__(self, seed: int = 1) -> None:
         self.rng = random.Random(seed)
 
     def choose(self, state: GameState) -> str:
+        if state.down == 4 and state.yardline_100 <= 38:
+            return "field_goal"
         if state.down == 4 and state.distance > 2:
             return "punt"
         return "run" if self.rng.random() < 0.48 else "pass"
@@ -63,31 +69,47 @@ class DriveSimulator:
             if action == "punt":
                 elapsed = min(6, state.seconds_remaining)
                 next_spot = min(99, max(1, 100 - state.yardline_100 + 40))
-                from dataclasses import replace
                 clocked = replace(
                     state,
                     seconds_remaining=state.seconds_remaining - elapsed,
                     plays_in_drive=state.plays_in_drive + 1,
                 )
                 state = start_new_drive(
-                    clocked,
-                    opponent_of(state, state.possession),
-                    next_spot,
+                    clocked, opponent_of(state, state.possession), next_spot
                 )
                 return DriveResult(initial, state, tuple(plays), "punt")
+
+            if action == "field_goal":
+                elapsed = min(5, state.seconds_remaining)
+                clocked = replace(
+                    state,
+                    seconds_remaining=state.seconds_remaining - elapsed,
+                    plays_in_drive=state.plays_in_drive + 1,
+                )
+                kick_distance = state.yardline_100 + 17
+                make_probability = max(
+                    0.25, min(0.90, 0.95 - max(0, kick_distance - 30) * 0.02)
+                )
+                made = self.rng.random() < make_probability
+                offense = state.possession
+                if made:
+                    clocked = award_points(clocked, offense, 3)
+                    end_reason = "field_goal_made"
+                else:
+                    end_reason = "field_goal_missed"
+                state = start_new_drive(
+                    clocked,
+                    opponent_of(clocked, offense),
+                    max(1, min(99, 100 - clocked.yardline_100)),
+                )
+                return DriveResult(initial, state, tuple(plays), end_reason)
 
             result = self.executor.resolve(state, action)
             plays.append(result)
             state = result.state
 
-            # The first executor keeps the ball in bounds. Reaching the one-yard
-            # line from inside the field is treated as this layer's simple TD.
             if result.yards_gained > 0 and result.state.yardline_100 == 1:
-                from dataclasses import replace
-                if initial.possession == state.home_team:
-                    state = replace(state, home_score=state.home_score + 6)
-                else:
-                    state = replace(state, away_score=state.away_score + 6)
+                state = award_points(state, initial.possession, 6)
                 return DriveResult(initial, state, tuple(plays), "touchdown")
 
             if state.possession != initial.possession:
