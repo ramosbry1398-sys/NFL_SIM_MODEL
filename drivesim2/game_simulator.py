@@ -107,20 +107,23 @@ class GameSimulator:
                 "punt", "touchdown", "field_goal_made",
                 "field_goal_missed", "turnover",
             }:
-                state = complete_overtime_possession(state, offense)
                 first_possession = state.overtime_first_possession
-                first_team_td = reason == "touchdown" and offense == first_possession
-                if first_team_td:
+                if not state.overtime_first_possession_complete:
+                    state = complete_overtime_possession(state, offense)
+                    if reason == "touchdown" and offense == first_possession:
+                        state = finish_game(state)
+                        break
+                elif not state.overtime_second_possession_complete:
+                    state = complete_overtime_possession(state, offense)
+
+                # After both opening opportunities, overtime is sudden death.
+                if state.overtime_second_possession_complete and (
+                    state.home_score != state.away_score
+                    or state.home_score != before_home
+                    or state.away_score != before_away
+                ):
                     state = finish_game(state)
                     break
-                if state.overtime_second_possession_complete:
-                    if state.home_score != state.away_score:
-                        state = finish_game(state)
-                        break
-                    # Both teams have had an opportunity: subsequent scoring is sudden death.
-                    if state.home_score != before_home or state.away_score != before_away:
-                        state = finish_game(state)
-                        break
 
             elif state.period < 5 and reason == "touchdown":
                 receiving_team = opponent_of(state, offense)
