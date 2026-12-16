@@ -1,14 +1,20 @@
-"""Minimal seeded full-game runner built on the run/pass drive simulator."""
+"""Minimal seeded full-game runner built on the run/pass/field-goal drive simulator."""
 from __future__ import annotations
 
 import random
 from dataclasses import dataclass
 
 try:
-    from game_state import GameState, advance_period, finish_game, opponent_of, start_new_drive
+    from game_state import (
+        GameState, advance_period, complete_overtime_possession, finish_game,
+        opponent_of, start_new_drive,
+    )
     from drive_simulator import DriveSimulator
 except ImportError:
-    from .game_state import GameState, advance_period, finish_game, opponent_of, start_new_drive
+    from .game_state import (
+        GameState, advance_period, complete_overtime_possession, finish_game,
+        opponent_of, start_new_drive,
+    )
     from .drive_simulator import DriveSimulator
 
 
@@ -70,48 +76,69 @@ class GameSimulator:
 
             drive_number = drives + 1
             offense = state.possession
-            before_home = state.home_score
-            before_away = state.away_score
+            before_home, before_away = state.home_score, state.away_score
             drive = DriveSimulator(seed=self.seed + drive_number).run(state)
             drives += 1
             state = drive.final_state
 
             for play in drive.plays:
                 log.append(
-                    f"Q{state.period} {offense} {play.action.upper()} "
+                    f"Q{drive.initial_state.period} {offense} {play.action.upper()} "
                     f"{play.outcome} {play.yards_gained:+d} yd"
                 )
 
-            if drive.end_reason == "punt":
-                log.append(f"Q{state.period} {offense} PUNT")
-            elif drive.end_reason == "touchdown":
-                scoring_team = offense
-                log.append(f"Q{state.period} {scoring_team} TOUCHDOWN (+6)")
-                if state.period == 5:
+            reason = drive.end_reason
+            if reason == "punt":
+                log.append(f"Q{drive.initial_state.period} {offense} PUNT")
+            elif reason == "touchdown":
+                log.append(f"Q{drive.initial_state.period} {offense} TOUCHDOWN (+6)")
+            elif reason == "field_goal_made":
+                log.append(f"Q{drive.initial_state.period} {offense} FIELD GOAL GOOD (+3)")
+            elif reason == "field_goal_missed":
+                log.append(f"Q{drive.initial_state.period} {offense} FIELD GOAL MISSED")
+            elif reason == "turnover":
+                log.append(f"Q{drive.initial_state.period} TURNOVER")
+            elif reason == "clock_expired":
+                log.append(f"Q{drive.initial_state.period} clock expired")
+            elif reason == "play_limit":
+                log.append(f"Q{drive.initial_state.period} drive play limit")
+
+            if state.period == 5 and reason in {
+                "punt", "touchdown", "field_goal_made",
+                "field_goal_missed", "turnover",
+            }:
+                state = complete_overtime_possession(state, offense)
+                first_possession = state.overtime_first_possession
+                first_team_td = reason == "touchdown" and offense == first_possession
+                if first_team_td:
                     state = finish_game(state)
                     break
-                receiving_team = opponent_of(state, scoring_team)
-                state = start_new_drive(state, receiving_team, 75)
-                log.append(f"{receiving_team} takes possession")
-            elif drive.end_reason == "turnover":
-                log.append(f"Q{state.period} TURNOVER")
-            elif drive.end_reason == "clock_expired":
-                log.append(f"Q{state.period} clock expired")
-            elif drive.end_reason == "play_limit":
-                log.append(f"Q{state.period} drive play limit")
+                if state.overtime_second_possession_complete:
+                    if state.home_score != state.away_score:
+                        state = finish_game(state)
+                        break
+                    # Both teams have had an opportunity: subsequent scoring is sudden death.
+                    if state.home_score != before_home or state.away_score != before_away:
+                        state = finish_game(state)
+                        break
 
-            # A score during overtime ends this simplified overtime game.
+            elif state.period < 5 and reason == "touchdown":
+                log.append(f"{opponent_of(state, offense)} takes possession")
+
             if state.period == 5 and (
                 state.home_score != before_home or state.away_score != before_away
             ):
-                state = finish_game(state)
-                break
+                if state.overtime_first_possession_complete and state.overtime_second_possession_complete:
+                    state = finish_game(state)
+                    break
+                if reason == "touchdown" and offense == state.overtime_first_possession:
+                    state = finish_game(state)
+                    break
 
             if state.seconds_remaining == 0:
                 state = advance_period(state)
 
         if not state.game_over:
-            # Safety stop for a pathological run; do not return a live game.
             state = finish_game(state)
             log.append("Game stopped at drive limit")
 
