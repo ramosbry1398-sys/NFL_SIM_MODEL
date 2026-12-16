@@ -37,13 +37,29 @@ class GameResult:
 class GameSimulator:
     """Run a complete seeded game using the simple DriveSim 2 play layer."""
 
-    def __init__(self, seed: int = 1, max_drives: int = 200) -> None:
+    def __init__(
+        self,
+        seed: int = 1,
+        max_drives: int = 200,
+        kicker_xp_rates: dict[str, float] | None = None,
+        league_xp_rate: float = 0.94,
+    ) -> None:
         if type(seed) is not int:
             raise ValueError("seed must be an integer")
         if type(max_drives) is not int or max_drives < 1:
             raise ValueError("max_drives must be a positive integer")
+        if isinstance(league_xp_rate, bool) or not isinstance(league_xp_rate, (int, float)) or not 0 <= league_xp_rate <= 1:
+            raise ValueError("league_xp_rate must be a number between 0 and 1")
+        rates = dict(kicker_xp_rates or {})
+        for team, rate in rates.items():
+            if not isinstance(team, str) or not team:
+                raise ValueError("kicker_xp_rates keys must be non-empty team strings")
+            if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not 0 <= rate <= 1:
+                raise ValueError(f"kicker XP rate for {team!r} must be between 0 and 1")
         self.seed = seed
         self.max_drives = max_drives
+        self.kicker_xp_rates = {team: float(rate) for team, rate in rates.items()}
+        self.league_xp_rate = float(league_xp_rate)
 
     def run(
         self,
@@ -95,16 +111,23 @@ class GameSimulator:
                 log.append(f"Q{drive.initial_state.period} {offense} PUNT")
             elif reason == "touchdown":
                 log.append(f"Q{drive.initial_state.period} {offense} TOUCHDOWN (+6)")
-                # Resolve a simple seeded one-point try after every touchdown.
-                # This is intentionally a lightweight conversion model.
-                if rng.random() < 0.94:
+                # Use the current team's historical kicker rate when supplied;
+                # otherwise back off to the pregame league conversion rate.
+                kicker_rate = self.kicker_xp_rates.get(
+                    offense, self.league_xp_rate
+                )
+                rate_source = (
+                    "KICKER" if offense in self.kicker_xp_rates else "LEAGUE AVG"
+                )
+                rate_label = f"{kicker_rate:.1%} {rate_source}"
+                if rng.random() < kicker_rate:
                     state = award_points(state, offense, 1)
                     log.append(
-                        f"Q{drive.initial_state.period} {offense} EXTRA POINT GOOD (+1)"
+                        f"Q{drive.initial_state.period} {offense} EXTRA POINT GOOD (+1) [{rate_label}]"
                     )
                 else:
                     log.append(
-                        f"Q{drive.initial_state.period} {offense} EXTRA POINT MISSED"
+                        f"Q{drive.initial_state.period} {offense} EXTRA POINT MISSED [{rate_label}]"
                     )
             elif reason == "field_goal_made":
                 log.append(f"Q{drive.initial_state.period} {offense} FIELD GOAL GOOD (+3)")
