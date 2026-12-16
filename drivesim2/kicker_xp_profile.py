@@ -114,8 +114,10 @@ def build_kicker_xp_profile(
         for row in latest_team_rows.itertuples(index=False)
     }
 
-    player_rates = frame.groupby("kicker_player_id")["_made"].agg(
-        attempts="size", rate="mean"
+    player_rates = (
+        frame.groupby("kicker_player_id")["_made"]
+        .agg(["size", "mean"])
+        .rename(columns={"size": "attempts", "mean": "rate"})
     )
     team_rates: dict[str, float] = {}
     for team, kicker_id in team_kickers.items():
