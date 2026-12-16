@@ -77,6 +77,9 @@ class GameSimulator:
             drive_number = drives + 1
             offense = state.possession
             before_home, before_away = state.home_score, state.away_score
+            overtime_sudden_death = (
+                state.period == 5 and state.overtime_second_possession_complete
+            )
             drive = DriveSimulator(seed=self.seed + drive_number).run(state)
             drives += 1
             state = drive.final_state
@@ -116,11 +119,17 @@ class GameSimulator:
                 elif not state.overtime_second_possession_complete:
                     state = complete_overtime_possession(state, offense)
 
-                # After both opening opportunities, overtime is sudden death.
-                if state.overtime_second_possession_complete and (
-                    state.home_score != state.away_score
-                    or state.home_score != before_home
-                    or state.away_score != before_away
+                # A lead after the second opportunity ends the game. Once
+                # both opportunities are complete, any later score is sudden death.
+                if (
+                    state.overtime_second_possession_complete
+                    and state.home_score != state.away_score
+                ) or (
+                    overtime_sudden_death
+                    and (
+                        state.home_score != before_home
+                        or state.away_score != before_away
+                    )
                 ):
                     state = finish_game(state)
                     break
@@ -129,16 +138,6 @@ class GameSimulator:
                 receiving_team = opponent_of(state, offense)
                 state = start_new_drive(state, receiving_team, 75)
                 log.append(f"{receiving_team} takes possession")
-
-            if state.period == 5 and (
-                state.home_score != before_home or state.away_score != before_away
-            ):
-                if state.overtime_first_possession_complete and state.overtime_second_possession_complete:
-                    state = finish_game(state)
-                    break
-                if reason == "touchdown" and offense == state.overtime_first_possession:
-                    state = finish_game(state)
-                    break
 
             if state.seconds_remaining == 0:
                 state = advance_period(state)
