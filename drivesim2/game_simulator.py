@@ -123,7 +123,9 @@ class GameSimulator:
                         break
 
             elif state.period < 5 and reason == "touchdown":
-                log.append(f"{opponent_of(state, offense)} takes possession")
+                receiving_team = opponent_of(state, offense)
+                state = start_new_drive(state, receiving_team, 75)
+                log.append(f"{receiving_team} takes possession")
 
             if state.period == 5 and (
                 state.home_score != before_home or state.away_score != before_away
