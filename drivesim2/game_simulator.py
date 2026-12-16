@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 try:
     from game_state import (
-        GameState, advance_period, complete_overtime_possession, finish_game,
+        GameState, advance_period, award_points, complete_overtime_possession, finish_game,
         opponent_of, start_new_drive,
     )
     from drive_simulator import DriveSimulator
@@ -95,6 +95,17 @@ class GameSimulator:
                 log.append(f"Q{drive.initial_state.period} {offense} PUNT")
             elif reason == "touchdown":
                 log.append(f"Q{drive.initial_state.period} {offense} TOUCHDOWN (+6)")
+                # Resolve a simple seeded one-point try after every touchdown.
+                # This is intentionally a lightweight conversion model.
+                if rng.random() < 0.94:
+                    state = award_points(state, offense, 1)
+                    log.append(
+                        f"Q{drive.initial_state.period} {offense} EXTRA POINT GOOD (+1)"
+                    )
+                else:
+                    log.append(
+                        f"Q{drive.initial_state.period} {offense} EXTRA POINT MISSED"
+                    )
             elif reason == "field_goal_made":
                 log.append(f"Q{drive.initial_state.period} {offense} FIELD GOAL GOOD (+3)")
             elif reason == "field_goal_missed":
