@@ -571,3 +571,25 @@ def test_kickoff_dead_ball_flags_do_not_change_punt_return_attribution():
     assert stat.loc["RET1", "punt_returns"] == 1
     assert stat.loc["RET1", "punt_return_yards"] == 14
 
+
+def test_kickoff_returner_without_yards_is_audited_not_fatal_or_credited():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET1", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+
+    assert not resolver.record_special_teams_return(
+        {"kickoff_returner_player_id": "RET1"},
+        "kickoff", "AWAY",
+    )
+    assert resolver.return_attribution_audit == [{
+        "event_type": "kickoff",
+        "player_id": "RET1",
+        "reason": "missing_return_yards",
+    }]
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["RET1", "kickoff_returns"] == 0
+    assert stat.loc["RET1", "kickoff_return_yards"] == 0
