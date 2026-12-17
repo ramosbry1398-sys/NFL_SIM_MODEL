@@ -214,6 +214,7 @@ try_audit = empty_frame()
 kickoff_audit = empty_frame()
 event_sample_audit = empty_frame()
 sampled_rows = empty_frame()
+return_attribution_audit = empty_frame()
 trace = empty_frame()
 summary = empty_frame()
 
@@ -309,6 +310,9 @@ try:
     kickoff_audit = result.kickoff_audit
     event_sample_audit = result.event_sample_audit
     sampled_rows = pd.DataFrame(result.sampled_outcome_rows)
+    return_attribution_audit = pd.DataFrame(
+        bundle.scrimmage_resolver.return_attribution_audit
+    )
     trace = pd.DataFrame([asdict(step) for step in result.simulation.trace])
     run_status["final_state"] = asdict(result.simulation.final_state)
 
@@ -342,6 +346,9 @@ except Exception as exc:
         )
         event_sample_audit = pd.DataFrame(bundle.event_sampler.audit)
         sampled_rows = pd.DataFrame(bundle.scrimmage_resolver.sampled_rows)
+        return_attribution_audit = pd.DataFrame(
+            bundle.scrimmage_resolver.return_attribution_audit
+        )
         index_audits = {
             "turnover": bundle.turnover_index.audit,
             "kickoff": bundle.kickoff_index.audit,
@@ -356,6 +363,9 @@ try_audit.to_csv(output_dir / "try_audit.csv", index=False)
 kickoff_audit.to_csv(output_dir / "kickoff_audit.csv", index=False)
 event_sample_audit.to_csv(output_dir / "event_sample_audit.csv", index=False)
 sampled_rows.to_csv(output_dir / "sampled_outcome_rows.csv", index=False)
+return_attribution_audit.to_csv(
+    output_dir / "return_attribution_audit.csv", index=False
+)
 trace.to_csv(output_dir / "game_trace.csv", index=False)
 (output_dir / "index_audits.json").write_text(
     json.dumps(index_audits, indent=2, default=str), encoding="utf-8"
@@ -405,6 +415,8 @@ print("\nSPECIAL / TRY / KICKOFF AUDITS")
 display(special_audit)
 display(try_audit)
 display(kickoff_audit)
+print("\nKICKOFF RETURN ATTRIBUTION AUDIT")
+display(return_attribution_audit)
 print("\nSAVED TO:", output_dir)
 ```
 
