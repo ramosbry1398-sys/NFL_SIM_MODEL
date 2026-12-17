@@ -48,6 +48,7 @@ class EmpiricalGameRunResult:
     turnover_index_audit: dict[str, int]
     kickoff_index_audit: dict[str, int]
     special_audit: pd.DataFrame
+    special_attribution_audit: pd.DataFrame
     special_index_audit: dict[str, int]
 
 
@@ -98,6 +99,9 @@ class EmpiricalGameBundle:
                 **{f"free_kick_{key}": value for key, value in getattr(self.kickoff_index, "free_kick_pair_audit", {}).items()},
             },
             special_audit=_audit_frame(self.scrimmage_resolver.special_audit),
+            special_attribution_audit=_audit_frame(
+                self.scrimmage_resolver.special_attribution_audit
+            ),
             special_index_audit=dict(self.special_index.audit),
         )
 
