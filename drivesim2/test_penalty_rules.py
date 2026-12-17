@@ -61,3 +61,18 @@ def test_missing_penalty_team_or_yards_fails_closed():
 def test_conflicting_flags_fail_closed():
     with pytest.raises(PenaltyResolutionError, match="both declined and offsetting"):
         resolve_penalty(state(), row(penalty_declined=1, penalty_offsetting=1), 2)
+
+
+def test_offensive_penalty_at_own_goal_line_fails_closed():
+    with pytest.raises(PenaltyResolutionError, match="safety"):
+        resolve_penalty(state(yardline_100=100, distance=1), row(), 2)
+
+
+def test_offensive_penalty_that_reaches_own_goal_line_fails_closed():
+    with pytest.raises(PenaltyResolutionError, match="safety"):
+        resolve_penalty(state(yardline_100=99, distance=1), row(), 2)
+
+
+def test_defensive_penalty_at_opponent_goal_line_fails_closed():
+    with pytest.raises(PenaltyResolutionError, match="fractional-yard"):
+        resolve_penalty(state(yardline_100=1, distance=1), row(penalty_team="AWAY"), 2)
