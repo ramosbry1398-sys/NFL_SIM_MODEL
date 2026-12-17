@@ -74,13 +74,31 @@ def resolve_penalty(state: GameState, row: Any, elapsed_seconds: int) -> EventRe
         if yards <= 0:
             raise PenaltyResolutionError("accepted penalty must have positive penalty_yards")
         if team == state.possession:
-            # Offensive enforcement: half the distance to the offense's own goal.
-            enforced = min(yards, max(1, (100 - state.yardline_100) // 2))
-            next_yardline = min(99, state.yardline_100 + enforced)
+            # Offensive enforcement moves toward the offense's own goal.
+            room = 100 - state.yardline_100
+            if room <= 0:
+                raise PenaltyResolutionError(
+                    "offensive penalty at the goal line may result in a safety"
+                )
+            enforced = min(yards, max(1, room // 2))
+            if state.yardline_100 + enforced > 100:
+                raise PenaltyResolutionError(
+                    "offensive penalty enforcement may result in a safety"
+                )
+            next_yardline = state.yardline_100 + enforced
         else:
-            # Defensive enforcement: half the distance to the opponent goal.
-            enforced = min(yards, max(1, state.yardline_100 // 2))
-            next_yardline = max(1, state.yardline_100 - enforced)
+            # Defensive enforcement moves toward the opponent's goal.
+            room = state.yardline_100 - 1
+            if room <= 0:
+                raise PenaltyResolutionError(
+                    "defensive penalty at the goal line requires fractional-yard enforcement"
+                )
+            enforced = min(yards, max(1, room // 2))
+            if state.yardline_100 - enforced < 1:
+                raise PenaltyResolutionError(
+                    "defensive penalty enforcement reaches the goal line"
+                )
+            next_yardline = state.yardline_100 - enforced
         if first_down:
             next_down, next_distance = 1, min(10, next_yardline)
         else:
