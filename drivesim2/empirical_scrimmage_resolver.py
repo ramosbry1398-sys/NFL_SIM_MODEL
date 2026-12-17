@@ -220,17 +220,17 @@ class EmpiricalScrimmageResolver:
 
         player_id = str(player_value).strip()
         if player_id not in self._stats:
-            if event_type == "kickoff":
-                self.return_attribution_audit.append({
-                    "event_type": event_type,
-                    "player_id": player_id,
-                    "reason": "returner_not_in_matchup_profiles",
-                    "yards": int(numeric_yards),
-                })
-                return False
-            raise EmpiricalResolverError(
-                f"returner {player_id!r} is absent from the pregame matchup profiles"
-            )
+            # League-backoff event samples can carry a returner from an
+            # unrelated historical team. Preserve the play/field transition,
+            # but never add or credit that foreign player in this matchup.
+            # This applies equally to kickoff and punt return attribution.
+            self.return_attribution_audit.append({
+                "event_type": event_type,
+                "player_id": player_id,
+                "reason": "returner_not_in_matchup_profiles",
+                "yards": int(numeric_yards),
+            })
+            return False
         if (
             not np.isfinite(numeric_yards)
             or numeric_yards < 0
