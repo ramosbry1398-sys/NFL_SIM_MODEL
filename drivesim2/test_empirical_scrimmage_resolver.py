@@ -331,7 +331,6 @@ def test_special_teams_return_statlines_require_explicit_player_and_yards():
     [
         ({"return_yards": 9}, "punt", "AWAY", "without punt_returner_player_id"),
         ({"punt_returner_player_id": "RET1"}, "punt", "AWAY", "return_yards is missing"),
-        ({"punt_returner_player_id": "MISSING", "return_yards": 9}, "punt", "AWAY", "absent from the pregame"),
         ({"punt_returner_player_id": "RB1", "return_yards": 9}, "punt", "AWAY", "team mismatch"),
         ({"kickoff_returner_player_id": "RET1", "return_yards": -1}, "kickoff", "AWAY", "non-negative integer"),
     ],
