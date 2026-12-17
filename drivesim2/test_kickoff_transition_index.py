@@ -137,11 +137,27 @@ def test_kickoff_index_requires_structured_own_recovery_flag():
         EmpiricalKickoffTransitionIndex(raw, 2025, 2)
 
 
-def test_kickoff_with_missing_structured_recovery_value_fails_closed():
+def test_missing_recovery_flag_is_inferred_only_from_explicit_receiving_team_continuation():
     raw = _raw().iloc[:2].copy()
     raw.loc[0, "own_kickoff_recovery"] = None
     index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
     assert index.audit["own_kickoff_recovery_flag_missing"] == 1
+    assert index.audit["own_kickoff_recovery_inferred_from_next_possession"] == 1
+    assert index.audit["own_kickoff_recovery_missing_unresolved"] == 0
+    assert index.supports(raw.iloc[0])
+    result = index.resolve(_state(), raw.iloc[0])
+    assert result.next_possession == "HOME"
+    assert result.next_yardline_100 == 75
+
+
+def test_missing_recovery_flag_without_explicit_team_roles_fails_closed():
+    raw = _raw().iloc[:2].copy()
+    raw.loc[0, "own_kickoff_recovery"] = None
+    raw.loc[0, "posteam"] = None
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    assert index.audit["own_kickoff_recovery_flag_missing"] == 1
+    assert index.audit["own_kickoff_recovery_inferred_from_next_possession"] == 0
+    assert index.audit["own_kickoff_recovery_missing_unresolved"] == 1
     assert not index.supports(raw.iloc[0])
     with pytest.raises(KickoffTransitionError, match="unsupported_missing_own_kickoff_recovery_flag"):
         index.resolve(_state(), raw.iloc[0])
