@@ -363,6 +363,7 @@ def test_empirical_punt_path_credits_observed_returner_and_yards():
                     "game_id": "P1", "play_id": 10,
                     "punt_returner_player_id": "AWAY_RET",
                     "return_yards": 18,
+                    "kick_distance": 46,
                 },
             }
 
@@ -382,7 +383,7 @@ def test_empirical_punt_path_credits_observed_returner_and_yards():
     assert stat.loc["AWAY_RET", "punt_returns"] == 1
     assert stat.loc["AWAY_RET", "punt_return_yards"] == 18
 
-def test_kicker_and_punter_statlines_use_explicit_ids_and_source_distance():
+def test_kicker_and_punter_statlines_use_pregame_profiles_not_sampled_ids():
     profiles = pd.DataFrame([
         {"team": "HOME", "player_id": "K1", "position": "K"},
         {"team": "HOME", "player_id": "P1", "position": "P"},
@@ -393,19 +394,20 @@ def test_kicker_and_punter_statlines_use_explicit_ids_and_source_distance():
     )
 
     assert resolver.record_special_teams_kick(
-        {"kicker_player_id": "K1", "kick_distance": 42, "field_goal_result": "made"},
+        {"kicker_player_id": "FOREIGN_K", "kick_distance": 42, "field_goal_result": "made"},
         "field_goal", "HOME",
     )
     assert resolver.record_special_teams_kick(
-        {"kicker_player_id": "K1", "kick_distance": 51, "field_goal_result": "blocked"},
+        {"kicker_player_id": "FOREIGN_K", "kick_distance": 51, "field_goal_result": "blocked"},
         "field_goal", "HOME",
     )
     assert resolver.record_special_teams_kick(
-        {"punter_player_id": "P1", "kick_distance": 47},
+        {"punter_player_id": "FOREIGN_P", "kick_distance": 47},
         "punt", "HOME",
     )
     assert not resolver.record_special_teams_kick(
-        {"kick_distance": 45}, "punt", "HOME"
+        {"punter_player_id": "FOREIGN_P", "kick_distance": 45},
+        "punt", "AWAY",
     )
 
     stat = resolver.statlines.set_index("player_id")
@@ -416,22 +418,24 @@ def test_kicker_and_punter_statlines_use_explicit_ids_and_source_distance():
     assert stat.loc["K1", "field_goal_kick_yards"] == 93
     assert stat.loc["P1", "punts"] == 1
     assert stat.loc["P1", "punt_kick_distance"] == 47
+    assert resolver.special_attribution_audit[0]["credited_player_id"] == "K1"
+    assert resolver.special_attribution_audit[0]["historical_player_id"] == "FOREIGN_K"
 
 
 @pytest.mark.parametrize(
-    "row,event_type,team,error",
+    "row,event_type,error",
     [
-        ({"kicker_player_id": "K1", "field_goal_result": "made"}, "field_goal", "HOME", "kick_distance is missing"),
-        ({"kicker_player_id": "K1", "kick_distance": 40}, "field_goal", "HOME", "field_goal_result is missing"),
-        ({"kicker_player_id": "K1", "kick_distance": 40, "field_goal_result": "unknown"}, "field_goal", "HOME", "unsupported field_goal_result"),
-        ({"punter_player_id": "P1", "kick_distance": -4}, "punt", "HOME", "non-negative integer"),
-        ({"punter_player_id": "P1", "kick_distance": 40}, "punt", "AWAY", "team mismatch"),
-        ({"punter_player_id": "MISSING", "kick_distance": 40}, "punt", "HOME", "absent from the pregame"),
+        ({"kicker_player_id": "K1", "field_goal_result": "made"},
+         "field_goal", "missing kick_distance"),
+        ({"kicker_player_id": "K1", "kick_distance": 40},
+         "field_goal", "field_goal_result is missing"),
+        ({"kicker_player_id": "K1", "kick_distance": 40, "field_goal_result": "unknown"},
+         "field_goal", "unsupported field_goal_result"),
+        ({"punter_player_id": "P1", "kick_distance": -4},
+         "punt", "non-negative integer"),
     ],
 )
-def test_kicker_and_punter_statlines_reject_incomplete_or_wrong_team_attribution(
-    row, event_type, team, error
-):
+def test_special_kick_rejects_invalid_event_outcome_fields(row, event_type, error):
     profiles = pd.DataFrame([
         {"team": "HOME", "player_id": "K1", "position": "K"},
         {"team": "HOME", "player_id": "P1", "position": "P"},
@@ -440,7 +444,22 @@ def test_kicker_and_punter_statlines_reject_incomplete_or_wrong_team_attribution
         _Context(), _OutcomeIndex(pd.Series()), profiles,
     )
     with pytest.raises(EmpiricalResolverError, match=error):
-        resolver.record_special_teams_kick(row, event_type, team)
+        resolver.record_special_teams_kick(row, event_type, "HOME")
+
+
+def test_special_kick_without_unique_local_specialist_is_audited_not_credited():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "K1", "position": "K"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+    assert not resolver.record_special_teams_kick(
+        {"punter_player_id": "FOREIGN_P", "kick_distance": 45},
+        "punt", "AWAY",
+    )
+    assert resolver.statlines["punts"].sum() == 0
+    assert resolver.special_attribution_audit[-1]["credited_player_id"] is None
 
 
 def test_empirical_punt_path_credits_punter_and_returner():
