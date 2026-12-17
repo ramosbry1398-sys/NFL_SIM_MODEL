@@ -499,6 +499,27 @@ def test_empirical_punt_path_credits_punter_and_returner():
     assert stat.loc["AWAY_RET", "punt_return_yards"] == 18
 
 
+def test_punt_return_without_matchup_profile_is_not_credited_or_fatal():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+        {"team": "AWAY", "player_id": "RET2", "position": "WR"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+    assert not resolver.record_special_teams_return(
+        {"punt_returner_player_id": "HISTORICAL_RET", "return_yards": 24},
+        "punt", "AWAY",
+    )
+    assert resolver.return_attribution_audit == [{
+        "event_type": "punt", "player_id": "HISTORICAL_RET",
+        "reason": "returner_not_in_matchup_profiles", "yards": 24,
+    }]
+    stat = resolver.statlines.set_index("player_id")
+    assert stat["punt_returns"].sum() == 0
+    assert stat["punt_return_yards"].sum() == 0
+
+
 def test_kickoff_return_without_matchup_profile_is_not_credited_or_fatal():
     profiles = pd.DataFrame([
         {"team": "HOME", "player_id": "RB1", "position": "RB"},
