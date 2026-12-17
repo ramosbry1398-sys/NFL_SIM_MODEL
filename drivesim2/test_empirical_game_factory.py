@@ -32,6 +32,7 @@ class _FakeScrimmageResolver(_FakeIndex):
         self.audit = []
         self.sampled_rows = []
         self.special_audit = []
+        self.special_attribution_audit = []
         self.reset_ids = []
 
     def reset(self, simulation_id=None):
