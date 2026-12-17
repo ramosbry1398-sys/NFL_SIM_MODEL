@@ -502,6 +502,97 @@ def _restrict_profiles_to_matchup(
     return scoped.reset_index(drop=True)
 
 
+def _pregame_specialist_profiles(
+    raw_pbp: pd.DataFrame,
+    home_team: str,
+    away_team: str,
+    target_season: int,
+    target_week: int,
+    game_date: str | None = None,
+) -> pd.DataFrame:
+    """Return latest pregame kicker/punter identities for the matchup only.
+
+    Historical event samples supply outcomes, never player identities. These
+    profiles are sourced independently from raw PBP strictly before cutoff.
+    """
+    required = {"season", "week", "posteam", "game_date", "play_id",
+                "kicker_player_id", "punter_player_id"}
+    missing = required - set(raw_pbp.columns)
+    if missing:
+        raise ValueError(
+            "raw_pbp missing columns required for pregame specialist profiles: "
+            f"{sorted(missing)}"
+        )
+    pre = _regular_season(_pregame(raw_pbp, target_season, target_week)).copy()
+    if game_date is not None:
+        dates = pd.to_datetime(pre["game_date"], errors="coerce").dt.date
+        pre = pre.loc[dates < pd.Timestamp(game_date).date()].copy()
+    pre["posteam"] = pre["posteam"].astype("string").str.strip().str.upper()
+    pre["season"] = pd.to_numeric(pre["season"], errors="coerce")
+    pre["week"] = pd.to_numeric(pre["week"], errors="coerce")
+    pre["play_id"] = pd.to_numeric(pre["play_id"], errors="coerce")
+    pre["_game_date"] = pd.to_datetime(pre["game_date"], errors="coerce")
+    pre = pre.loc[pre["posteam"].isin([home_team, away_team])].copy()
+    records: list[dict[str, Any]] = []
+    for team in (home_team, away_team):
+        team_rows = pre.loc[pre["posteam"].eq(team)].copy()
+        for role, id_column, name_column in (
+            ("K", "kicker_player_id", "kicker_player_name"),
+            ("P", "punter_player_id", "punter_player_name"),
+        ):
+            if id_column not in team_rows:
+                continue
+            rows = team_rows.loc[
+                team_rows[id_column].notna()
+                & team_rows[id_column].astype("string").str.strip().ne("")
+            ].copy()
+            if rows.empty:
+                continue
+            rows = rows.sort_values(
+                ["season", "week", "_game_date", "play_id"],
+                kind="mergesort",
+            )
+            latest = rows.iloc[-1]
+            player_id = str(latest[id_column]).strip()
+            player_name = (
+                str(latest[name_column]).strip()
+                if name_column in rows and pd.notna(latest.get(name_column))
+                else player_id
+            )
+            records.append({
+                "team": team, "player_id": player_id, "player_name": player_name,
+                "position": role, "last_week": int(latest["season"]) * 100
+                             + int(latest["week"]),
+            })
+    return pd.DataFrame(records, columns=[
+        "team", "player_id", "player_name", "position", "last_week"
+    ])
+
+
+def _merge_specialist_profiles(
+    profiles: pd.DataFrame, specialist_profiles: pd.DataFrame
+) -> pd.DataFrame:
+    """Add K/P profiles without overwriting an existing player's team identity."""
+    if specialist_profiles.empty:
+        return profiles.copy()
+    out = profiles.copy()
+    for _, specialist in specialist_profiles.iterrows():
+        player_id = str(specialist["player_id"])
+        existing = out.loc[out["player_id"].astype("string").eq(player_id)]
+        if not existing.empty:
+            teams = set(existing["team"].astype("string").str.upper())
+            if teams != {str(specialist["team"]).upper()}:
+                raise ValueError(
+                    f"specialist {player_id!r} has conflicting pregame team profiles"
+                )
+            out.loc[out["player_id"].astype("string").eq(player_id), "position"] = str(
+                specialist["position"]
+            )
+            continue
+        out = pd.concat([out, pd.DataFrame([specialist])], ignore_index=True, sort=False)
+    return out
+
+
 def build_empirical_game_bundle_from_tables(
     raw_pbp: pd.DataFrame,
     scrimmage_pbp: pd.DataFrame,
@@ -545,6 +636,11 @@ def build_empirical_game_bundle_from_tables(
     home_team = str(home_team).strip().upper()
     away_team = str(away_team).strip().upper()
     profiles = _restrict_profiles_to_matchup(profiles, home_team, away_team)
+    specialists = _pregame_specialist_profiles(
+        raw_pbp, home_team, away_team, target_season, target_week,
+        game_date=game_date,
+    )
+    profiles = _merge_specialist_profiles(profiles, specialists)
     position_usage = {}
     for team in (home_team, away_team):
         position_usage[team] = {
