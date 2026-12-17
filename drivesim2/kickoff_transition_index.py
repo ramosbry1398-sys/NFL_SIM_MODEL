@@ -221,9 +221,9 @@ class EmpiricalKickoffTransitionIndex:
                 ).iloc[0],
             }
             # Historical team IDs identify source-game roles only; never copy
-            # them into the simulated matchup. The structured own-recovery
-            # flag is authoritative and blocks the event even when kickoff
-            # posteam is absent. Same-team continuations are also blocked.
+            # them into the simulated matchup. Explicit own-recovery flags block
+            # the event. If the flag is missing, accept only a corroborated
+            # receiving-team continuation; unresolved cases remain blocked.
             own_recovery_value = pd.to_numeric(
                 pd.Series([event.get("own_kickoff_recovery")]),
                 errors="coerce",
