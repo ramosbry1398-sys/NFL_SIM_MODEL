@@ -66,7 +66,7 @@ def resolve_penalty(state: GameState, row: Any, elapsed_seconds: int) -> EventRe
     if offsetting and first_down:
         raise PenaltyResolutionError("offsetting penalties cannot award a first down")
 
-    if declined or offsetting or no_play:
+    if declined or offsetting:
         next_yardline = state.yardline_100
         next_down, next_distance = state.down, state.distance
     else:
@@ -75,11 +75,11 @@ def resolve_penalty(state: GameState, row: Any, elapsed_seconds: int) -> EventRe
             raise PenaltyResolutionError("accepted penalty must have positive penalty_yards")
         if team == state.possession:
             # Offensive enforcement: half the distance to the offense's own goal.
-            enforced = min(yards, max(1, state.yardline_100 // 2))
+            enforced = min(yards, max(1, (100 - state.yardline_100) // 2))
             next_yardline = min(99, state.yardline_100 + enforced)
         else:
             # Defensive enforcement: half the distance to the opponent goal.
-            enforced = min(yards, max(1, (100 - state.yardline_100) // 2))
+            enforced = min(yards, max(1, state.yardline_100 // 2))
             next_yardline = max(1, state.yardline_100 - enforced)
         if first_down:
             next_down, next_distance = 1, min(10, next_yardline)
