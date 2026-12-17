@@ -621,3 +621,53 @@ def test_kickoff_attribution_uses_pbp_return_yards_not_team_stat_alias():
     stat = resolver.statlines.set_index("player_id")
     assert stat.loc["RET1", "kickoff_returns"] == 0
     assert stat.loc["RET1", "kickoff_return_yards"] == 0
+
+
+@pytest.mark.parametrize(
+    "event_type,row,position,expected_field",
+    [
+        ("field_goal", {"kicker_player_id": "FOREIGN_K", "kick_distance": 42,
+                        "field_goal_result": "good"}, "K", "field_goals_made"),
+        ("punt", {"punter_player_id": "FOREIGN_P", "kick_distance": 51},
+         "P", "punts"),
+    ],
+)
+def test_special_kick_uses_matchup_pregame_specialist_not_sampled_player(
+    event_type, row, position, expected_field
+):
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "HOME_SPECIALIST", "position": position},
+        {"team": "AWAY", "player_id": "AWAY_SPECIALIST", "position": position},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+    assert resolver.record_special_teams_kick(
+        pd.Series(row), event_type, "HOME"
+    )
+    stat = resolver.statlines.set_index("player_id")
+    assert stat.loc["HOME_SPECIALIST", expected_field] == 1
+    assert stat.loc["AWAY_SPECIALIST", expected_field] == 0
+    audit = resolver.special_attribution_audit[-1]
+    assert audit["historical_player_id"] in {"FOREIGN_K", "FOREIGN_P"}
+    assert audit["credited_player_id"] == "HOME_SPECIALIST"
+
+
+def test_special_kick_without_pregame_specialist_is_unattributed_not_fatal():
+    profiles = pd.DataFrame([
+        {"team": "HOME", "player_id": "RB1", "position": "RB"},
+    ])
+    resolver = EmpiricalScrimmageResolver(
+        _Context(), _OutcomeIndex(pd.Series()), profiles,
+    )
+    assert not resolver.record_special_teams_kick(
+        pd.Series({
+            "kicker_player_id": "FOREIGN_K", "kick_distance": 42,
+            "field_goal_result": "good",
+        }),
+        "field_goal", "HOME",
+    )
+    assert resolver.statlines["field_goal_attempts"].sum() == 0
+    assert resolver.special_attribution_audit[-1]["reason"] == (
+        "no_unique_pregame_matchup_specialist"
+    )
