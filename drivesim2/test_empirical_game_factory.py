@@ -425,3 +425,44 @@ def test_restore_occurrence_merge_preserves_enriched_columns_and_row_order():
     assert restored["play_id"].tolist() == [101.0, 102.0]
     assert restored["enriched_marker"].tolist() == ["first", "second"]
     assert restored["rush_attempt"].tolist() == [0, 0]
+
+
+def test_pregame_specialist_profiles_exclude_target_game_and_select_latest_pregame():
+    raw = pd.DataFrame([
+        {"season": 2024, "week": 18, "posteam": "HOME",
+         "game_date": "2025-01-05", "play_id": 20,
+         "kicker_player_id": "OLD_K", "punter_player_id": "OLD_P"},
+        {"season": 2025, "week": 10, "posteam": "HOME",
+         "game_date": "2025-11-09", "play_id": 30,
+         "kicker_player_id": "HOME_K", "punter_player_id": "HOME_P"},
+        {"season": 2025, "week": 11, "posteam": "HOME",
+         "game_date": "2025-11-16", "play_id": 40,
+         "kicker_player_id": "TARGET_K", "punter_player_id": "TARGET_P"},
+        {"season": 2025, "week": 10, "posteam": "AWAY",
+         "game_date": "2025-11-09", "play_id": 31,
+         "kicker_player_id": "AWAY_K", "punter_player_id": "AWAY_P"},
+    ])
+    result = factory._pregame_specialist_profiles(
+        raw, "HOME", "AWAY", 2025, 11, game_date="2025-11-16"
+    )
+    selected = {
+        (row.team, row.position): row.player_id
+        for row in result.itertuples(index=False)
+    }
+    assert selected == {
+        ("HOME", "K"): "HOME_K",
+        ("HOME", "P"): "HOME_P",
+        ("AWAY", "K"): "AWAY_K",
+        ("AWAY", "P"): "AWAY_P",
+    }
+
+
+def test_specialist_profile_merge_rejects_conflicting_team_identity():
+    profiles = pd.DataFrame([
+        {"team": "AWAY", "player_id": "K1", "position": "WR"},
+    ])
+    specialists = pd.DataFrame([
+        {"team": "HOME", "player_id": "K1", "position": "K"},
+    ])
+    with pytest.raises(ValueError, match="conflicting pregame team profiles"):
+        factory._merge_specialist_profiles(profiles, specialists)
