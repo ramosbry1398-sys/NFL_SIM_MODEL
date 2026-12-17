@@ -180,3 +180,41 @@ def test_phase_resolver_routes_pending_safety_free_kick_through_safety_pool():
     assert result.event_type == "free_kick"
     assert index.event_types == ["free_kick"]
     assert events.calls == [("kickoff", "__DRIVESIM2_LEAGUE__")]
+
+def test_kickoff_phase_continues_when_return_attribution_is_incomplete():
+    class AuditedScrimmage(_Scrimmage):
+        def __init__(self):
+            self.return_attribution_audit = []
+
+        def record_special_teams_return(self, row, event_type, expected_return_team):
+            self.return_attribution_audit.append({
+                "event_type": event_type,
+                "player_id": row.get("kickoff_returner_player_id"),
+                "reason": "missing_return_yards",
+            })
+            return False
+
+    row = {
+        "game_id": "G1",
+        "play_id": 10,
+        "kickoff_returner_player_id": "RET1",
+        "return_yards": None,
+    }
+    context = _Context()
+    scrimmage = AuditedScrimmage()
+    resolver = EmpiricalPhaseResolver(
+        context, scrimmage, _Events(row), kickoff_index=_KickoffIndex()
+    )
+
+    result = resolver(
+        _state(), "kickoff", np.random.default_rng(20261217), context
+    )
+
+    assert result.event_type == "kickoff"
+    assert result.next_possession == "AWAY"
+    assert result.next_yardline_100 == 75
+    assert scrimmage.return_attribution_audit == [{
+        "event_type": "kickoff",
+        "player_id": "RET1",
+        "reason": "missing_return_yards",
+    }]
