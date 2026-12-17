@@ -46,7 +46,7 @@ def test_no_play_flag_does_not_suppress_accepted_penalty_enforcement():
 
 
 def test_half_distance_is_capped_near_goal_line():
-    result = resolve_penalty(state(yardline_100=2), row(penalty_team="AWAY",
+    result = resolve_penalty(state(yardline_100=2, distance=2), row(penalty_team="AWAY",
                             penalty_yards=15), 2)
     assert result.next_yardline_100 == 1
 
