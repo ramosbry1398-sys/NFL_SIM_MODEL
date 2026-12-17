@@ -276,3 +276,15 @@ def test_missing_return_yards_do_not_invalidate_kickoff_state_transition():
     result = index.resolve(_state(), kickoff)
     assert result.next_possession == "HOME"
     assert result.next_yardline_100 == 75
+
+def test_missing_recovery_flag_with_kicking_team_next_possession_is_blocked():
+    raw = _raw().iloc[:2].copy()
+    raw.loc[0, "own_kickoff_recovery"] = None
+    raw.loc[1, "posteam"] = "AWAY"
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+    assert index.audit["own_kickoff_recovery_flag_missing"] == 1
+    assert index.audit["own_kickoff_recovery_inferred_from_next_possession"] == 0
+    assert index.audit["own_kickoff_recovery_missing_unresolved"] == 1
+    assert not index.supports(raw.iloc[0])
+    with pytest.raises(KickoffTransitionError, match="unsupported_same_team_recovery"):
+        index.resolve(_state(), raw.iloc[0])
