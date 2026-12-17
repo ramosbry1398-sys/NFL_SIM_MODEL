@@ -245,3 +245,18 @@ def test_overtime_kickoff_return_touchdown_leaves_opportunity_completion_to_game
     assert result.scoring_team == "HOME"
     assert result.next_possession == "HOME"
     assert result.overtime_possession_completed_by is None
+
+def test_missing_return_yards_do_not_invalidate_kickoff_state_transition():
+    raw = _raw()
+    kickoff = raw.iloc[0].copy()
+    kickoff["kickoff_returner_player_id"] = "RET1"
+    kickoff["kickoff_return_yards"] = None
+    kickoff["return_yards"] = None
+    index = EmpiricalKickoffTransitionIndex(raw, 2025, 2)
+
+    # Continuation support is a state-transition property, not a player-stat
+    # attribution requirement. Missing yardage must not fabricate return stats.
+    assert index.supports(kickoff)
+    result = index.resolve(_state(), kickoff)
+    assert result.next_possession == "HOME"
+    assert result.next_yardline_100 == 75
