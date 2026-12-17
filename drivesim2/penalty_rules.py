@@ -88,13 +88,13 @@ def resolve_penalty(state: GameState, row: Any, elapsed_seconds: int) -> EventRe
             next_yardline = state.yardline_100 + enforced
         else:
             # Defensive enforcement moves toward the opponent's goal.
-            room = state.yardline_100 - 1
-            if room <= 0:
+            room = state.yardline_100
+            if room <= 1:
                 raise PenaltyResolutionError(
                     "defensive penalty at the goal line requires fractional-yard enforcement"
                 )
-            enforced = min(yards, max(1, room // 2))
-            if state.yardline_100 - enforced < 1:
+            enforced = min(yards, room // 2)
+            if enforced < 1 or state.yardline_100 - enforced < 1:
                 raise PenaltyResolutionError(
                     "defensive penalty enforcement reaches the goal line"
                 )
