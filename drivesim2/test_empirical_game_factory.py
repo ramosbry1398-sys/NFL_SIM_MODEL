@@ -154,7 +154,11 @@ def test_factory_rejects_inconsistent_model_recency_settings():
 
 
 def test_factory_builds_profiles_and_position_priors_from_pregame_tables(monkeypatch):
-    raw = pd.DataFrame({"pbp": [1]})
+    raw = pd.DataFrame({
+        "season": [2025], "week": [7], "posteam": ["HOME"],
+        "game_date": ["2025-09-15"], "play_id": [1],
+        "kicker_player_id": [None], "punter_player_id": [None],
+    })
     scrimmage = pd.DataFrame({column: [1] for column in factory._OUTCOME_POOL_REQUIRED})
     player_games = pd.DataFrame({"player_games": [1]})
     position_week = pd.DataFrame({"position_week": [1]})
