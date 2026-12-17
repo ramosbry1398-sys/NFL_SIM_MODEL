@@ -81,7 +81,7 @@ def resolve_penalty(state: GameState, row: Any, elapsed_seconds: int) -> EventRe
                     "offensive penalty at the goal line may result in a safety"
                 )
             enforced = min(yards, max(1, room // 2))
-            if state.yardline_100 + enforced > 100:
+            if state.yardline_100 + enforced >= 100:
                 raise PenaltyResolutionError(
                     "offensive penalty enforcement may result in a safety"
                 )
