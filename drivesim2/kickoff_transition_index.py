@@ -25,9 +25,9 @@ class EmpiricalKickoffTransitionIndex:
 
     The paired historical rows validate the receiver role and field position.
     The historical team abbreviation is never copied into the simulated game;
-    the receiver role maps to the simulated opponent. Same-team recoveries and
-    return touchdowns are supported only when the kickoff row has a valid
-    receiving-team role and an explicit non-own-recovery classification.
+    the receiver role maps to the simulated opponent. Same-team recoveries are
+    blocked. A missing own-recovery flag is inferred as non-own recovery only
+    when explicit team roles and the next live possession agree.
     """
 
     def __init__(
