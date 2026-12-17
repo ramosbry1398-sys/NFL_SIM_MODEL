@@ -149,6 +149,8 @@ class EmpiricalKickoffTransitionIndex:
             "unexpected_next_possession": 0,
             "own_kickoff_recoveries_blocked": 0,
             "own_kickoff_recovery_flag_missing": 0,
+            "own_kickoff_recovery_inferred_from_next_possession": 0,
+            "own_kickoff_recovery_missing_unresolved": 0,
             "kickoff_posteam_missing": 0,
         }
         for event in kickoffs.to_dict("records"):
@@ -231,12 +233,38 @@ class EmpiricalKickoffTransitionIndex:
             historical_kicking_team = event.get("defteam")
             historical_receiving_team = event.get("posteam")
             if pd.isna(own_recovery_value) or own_recovery_value not in (0, 1):
-                self.transitions[key] = {
-                    **self.transitions[key],
-                    "status": "unsupported_missing_own_kickoff_recovery_flag",
-                }
                 self.audit["own_kickoff_recovery_flag_missing"] += 1
-                self.audit["unexpected_next_possession"] += 1
+                # A missing flag can be resolved only when both historical
+                # team roles are explicit and the next live offense matches
+                # the receiving team (and not the kicking team). This is
+                # independent of returner/yardage attribution.
+                if (
+                    pd.notna(historical_receiving_team)
+                    and pd.notna(historical_kicking_team)
+                    and str(historical_receiving_team) != str(historical_kicking_team)
+                    and pd.notna(nxt.get("posteam"))
+                    and str(historical_receiving_team) == str(nxt.get("posteam"))
+                ):
+                    self.audit["own_kickoff_recovery_inferred_from_next_possession"] += 1
+                    self.audit["paired"] += 1
+                elif (
+                    pd.notna(historical_kicking_team)
+                    and pd.notna(nxt.get("posteam"))
+                    and str(historical_kicking_team) == str(nxt.get("posteam"))
+                ):
+                    self.transitions[key] = {
+                        **self.transitions[key],
+                        "status": "unsupported_same_team_recovery",
+                    }
+                    self.audit["own_kickoff_recovery_missing_unresolved"] += 1
+                    self.audit["unexpected_next_possession"] += 1
+                else:
+                    self.transitions[key] = {
+                        **self.transitions[key],
+                        "status": "unsupported_missing_own_kickoff_recovery_flag",
+                    }
+                    self.audit["own_kickoff_recovery_missing_unresolved"] += 1
+                    self.audit["unexpected_next_possession"] += 1
             elif int(own_recovery_value) == 1:
                 self.transitions[key] = {
                     **self.transitions[key],
