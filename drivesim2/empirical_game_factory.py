@@ -519,6 +519,10 @@ def _pregame_specialist_profiles(
     Historical event samples supply outcomes, never player identities. These
     profiles are sourced independently from raw PBP strictly before cutoff.
     """
+    if raw_pbp.empty:
+        return pd.DataFrame(columns=[
+            "team", "player_id", "player_name", "position", "last_week"
+        ])
     required = {"season", "week", "posteam", "game_date", "play_id",
                 "kicker_player_id", "punter_player_id"}
     missing = required - set(raw_pbp.columns)
