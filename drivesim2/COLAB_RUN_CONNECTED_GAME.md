@@ -430,5 +430,12 @@ print("\nSAVED TO:", output_dir)
   a generic fallback or discard the run.
 - Review the transition index counts against the full raw PBP. These are
   pregame historical row counts, not independent game counts.
+- In nflverse play-by-play, the return-yard field is the generic `return_yards`
+  column; `kickoff_returner_player_id` identifies the kickoff returner.
+  Do not require a play-level `kickoff_return_yards` column. Interpret
+  `return_yards` as kickoff return yards only on a kickoff row, and only credit
+  the player when the returner ID, receiving team, and matchup profile validate.
+  A missing return-yard value blocks player-stat credit, not the kickoff state
+  transition. The runner preserves these cases in `return_attribution_audit.csv`.
 - Do not start the 10-game or 500-game batch until the single-game output and
   every fail-closed event have been reviewed.
