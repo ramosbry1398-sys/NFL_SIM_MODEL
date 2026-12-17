@@ -100,6 +100,7 @@ class EmpiricalScrimmageResolver:
         self.audit: list[ScrimmageSampleAudit] = []
         self.special_audit: list[SpecialSampleAudit] = []
         self.return_attribution_audit: list[dict[str, Any]] = []
+        self.special_attribution_audit: list[dict[str, Any]] = []
         self.sampled_rows: list[dict[str, Any]] = []
         self._stats = {
             str(row["player_id"]): _new_player_stats(row, simulation_id)
@@ -115,6 +116,7 @@ class EmpiricalScrimmageResolver:
         self.audit.clear()
         self.special_audit.clear()
         self.return_attribution_audit.clear()
+        self.special_attribution_audit.clear()
         self.sampled_rows.clear()
         self._stats = {
             str(row["player_id"]): _new_player_stats(row, self.simulation_id)
@@ -253,25 +255,14 @@ class EmpiricalScrimmageResolver:
         event_type: str,
         expected_kicking_team: str,
     ) -> bool:
-        """Credit a kicker or punter from explicit source player and distance fields."""
+        """Credit the matchup team's pregame specialist, never the sampled-row ID."""
         if event_type not in {"field_goal", "punt"}:
             raise EmpiricalResolverError(
                 "special-teams kick type must be field_goal or punt"
             )
-        id_column = "kicker_player_id" if event_type == "field_goal" else "punter_player_id"
-        player_value = row.get(id_column)
-        if player_value is None or pd.isna(player_value) or str(player_value).strip() == "":
-            return False
-        player_id = str(player_value).strip()
-        if player_id not in self._stats:
-            raise EmpiricalResolverError(
-                f"{event_type} player {player_id!r} is absent from the pregame matchup profiles"
-            )
         distance_value = row.get("kick_distance")
         if distance_value is None or pd.isna(distance_value):
-            raise EmpiricalResolverError(
-                f"{id_column} is present but kick_distance is missing"
-            )
+            raise EmpiricalResolverError("special-teams event is missing kick_distance")
         try:
             distance = float(distance_value)
         except (TypeError, ValueError):
@@ -280,35 +271,77 @@ class EmpiricalScrimmageResolver:
             raise EmpiricalResolverError(
                 "kick_distance must be a finite non-negative integer"
             )
-        stats = self._stats[player_id]
-        if str(stats["team"]) != str(expected_kicking_team):
-            raise EmpiricalResolverError(
-                f"{event_type} player team mismatch: player={player_id!r}, "
-                f"player_team={stats['team']!r}, expected={expected_kicking_team!r}"
+
+        if event_type == "field_goal":
+            result_value = row.get("field_goal_result")
+            if result_value is None or pd.isna(result_value):
+                raise EmpiricalResolverError("field_goal_result is missing")
+            result = str(result_value).strip().lower().replace("-", "_").replace(" ", "_")
+            if result not in {"good", "made", "missed", "miss", "no_good", "blocked"}:
+                raise EmpiricalResolverError(
+                    f"unsupported field_goal_result for kicker statline: {result_value!r}"
+                )
+        else:
+            result = None
+
+        role = "K" if event_type == "field_goal" else "P"
+        candidates = self.player_profiles.loc[
+            self.player_profiles["team"].astype("string").str.upper().eq(
+                str(expected_kicking_team).strip().upper()
             )
+            & self.player_profiles["position"].astype("string").str.upper().eq(role)
+        ]
+        historical_id_column = (
+            "kicker_player_id" if event_type == "field_goal" else "punter_player_id"
+        )
+        historical_id = row.get(historical_id_column)
+        historical_id = (
+            str(historical_id).strip()
+            if historical_id is not None and not pd.isna(historical_id)
+            and str(historical_id).strip() else None
+        )
+        if len(candidates) != 1:
+            self.special_attribution_audit.append({
+                "event_type": event_type,
+                "team": str(expected_kicking_team),
+                "historical_player_id": historical_id,
+                "credited_player_id": None,
+                "reason": "no_unique_pregame_matchup_specialist",
+                "candidate_count": int(len(candidates)),
+            })
+            return False
+
+        player_id = str(candidates.iloc[0]["player_id"])
+        stats = self._stats.get(player_id)
+        if stats is None or str(stats["team"]).upper() != str(expected_kicking_team).upper():
+            self.special_attribution_audit.append({
+                "event_type": event_type,
+                "team": str(expected_kicking_team),
+                "historical_player_id": historical_id,
+                "credited_player_id": None,
+                "reason": "pregame_specialist_profile_invalid",
+            })
+            return False
+
         if event_type == "punt":
             stats["punts"] += 1
             stats["punt_kick_distance"] += int(distance)
-            return True
-
-        result_value = row.get("field_goal_result")
-        if result_value is None or pd.isna(result_value):
-            raise EmpiricalResolverError(
-                "kicker_player_id is present but field_goal_result is missing"
-            )
-        result = str(result_value).strip().lower().replace("-", "_").replace(" ", "_")
-        if result not in {"good", "made", "missed", "miss", "no_good", "blocked"}:
-            raise EmpiricalResolverError(
-                f"unsupported field_goal_result for kicker statline: {result_value!r}"
-            )
-        stats["field_goal_attempts"] += 1
-        stats["field_goal_kick_yards"] += int(distance)
-        if result in {"good", "made"}:
-            stats["field_goals_made"] += 1
         else:
-            stats["field_goals_missed"] += 1
-            if result == "blocked":
-                stats["field_goals_blocked"] += 1
+            stats["field_goal_attempts"] += 1
+            stats["field_goal_kick_yards"] += int(distance)
+            if result in {"good", "made"}:
+                stats["field_goals_made"] += 1
+            else:
+                stats["field_goals_missed"] += 1
+                if result == "blocked":
+                    stats["field_goals_blocked"] += 1
+        self.special_attribution_audit.append({
+            "event_type": event_type,
+            "team": str(expected_kicking_team),
+            "historical_player_id": historical_id,
+            "credited_player_id": player_id,
+            "reason": "pregame_matchup_specialist",
+        })
         return True
 
     def _apply_player_outcome(
